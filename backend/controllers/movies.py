@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from typing import Optional
 from core.database import get_db
-from services.movies_service import get_pelicula, get_cartelera, get_asientos, get_precios, get_fechas_disponibles
+from services.movies_service import get_pelicula, get_cartelera, get_asientos, get_precios, get_fechas_disponibles, get_proximos_estrenos
 
 router = APIRouter(prefix="/api", tags=["Películas y Cartelera"])
 
@@ -17,6 +17,10 @@ def obtener_cartelera(complejo_slug: str, fecha: Optional[str] = None, db: Sessi
 @router.get("/cartelera/{complejo_slug}/fechas")
 def obtener_fechas_cartelera(complejo_slug: str, db: Session = Depends(get_db)):
     return get_fechas_disponibles(complejo_slug, db)
+
+@router.get("/proximos-estrenos")
+def obtener_proximos_estrenos(db: Session = Depends(get_db)):
+    return get_proximos_estrenos(db)
 
 @router.get("/funcion/{funcion_id}/asientos")
 def obtener_asientos(funcion_id: int, db: Session = Depends(get_db)):

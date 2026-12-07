@@ -8,6 +8,7 @@ import type {
   PeliculaDetalle,
   MenuDulceriaResponse,
   AgregarProductoPayload,
+  ProximosEstrenosResponse,
 } from "../types/api";
 
 export async function getCartelera(complejoSlug: string, fecha?: string) {
@@ -19,6 +20,11 @@ export async function getCartelera(complejoSlug: string, fecha?: string) {
 
 export async function getFechasCartelera(complejoSlug: string) {
   const { data } = await api.get<string[]>(`/api/cartelera/${complejoSlug}/fechas`);
+  return data;
+}
+
+export async function getProximosEstrenos() {
+  const { data } = await api.get<ProximosEstrenosResponse>(`/api/proximos-estrenos`);
   return data;
 }
 
@@ -49,7 +55,13 @@ export async function getCarrito(carritoId: number) {
 
 export async function agregarAsientoCarrito(
   carritoId: number,
-  payload: { asiento_id: number; tipo_boleto_id: number; precio_unitario: number }
+  payload: {
+    asiento_id: number;
+    tipo_boleto_id: number;
+    precio_unitario: number;
+    cargo_extra?: number;
+    concepto_extra?: string | null;
+  }
 ) {
   const { data } = await api.post(`/api/carrito/${carritoId}/asientos`, payload);
   return data;

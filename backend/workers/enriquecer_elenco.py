@@ -10,15 +10,22 @@ Luego ponla en la variable TMDB_API_KEY abajo.
 =============================================================================
 """
 
+import os
 import psycopg2
 import urllib.request
 import urllib.parse
 import json
 import time
 
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(os.path.dirname(__file__), "../.env"))
+except ImportError:
+    pass
+
 # ─── CONFIGURACIÓN ────────────────────────────────────────────────────────────
 TMDB_API_KEY = "097fd457526d3f04a7ee9a8cc001bf60"   # ← Pon aquí tu API key de TMDB
-DB_URL = "postgresql://postgres:1234@localhost:5432/secret_wars"
+DB_URL = os.getenv("DATABASE_URL", "postgresql://postgres:1234@localhost:5432/secret_wars")
 TMDB_BASE = "https://api.themoviedb.org/3"
 # ──────────────────────────────────────────────────────────────────────────────
 

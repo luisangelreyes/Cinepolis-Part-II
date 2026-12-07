@@ -176,6 +176,8 @@ def get_precios(funcion_id: int, db: Session):
                 tb.tipo_boleto_id,
                 tb.nombre AS tipo_boleto,
                 pb.precio,
+                COALESCE(pb.cargo_extra, 0) AS cargo_extra,
+                pb.concepto_extra,
                 pb.cargo_servicio_online,
                 pb.area_category_code
             FROM FUNCION f
@@ -194,7 +196,8 @@ def get_precios(funcion_id: int, db: Session):
         # Fallback: la sala todavía no tiene mapa de asientos → comportamiento anterior
         precios = db.execute(text("""
             SELECT tb.tipo_boleto_id, tb.nombre AS tipo_boleto,
-                   pb.precio, pb.cargo_servicio_online, pb.area_category_code
+                   pb.precio, COALESCE(pb.cargo_extra, 0) AS cargo_extra, pb.concepto_extra,
+                   pb.cargo_servicio_online, pb.area_category_code
             FROM FUNCION f
             JOIN SALA s ON f.sala_id = s.sala_id
             JOIN PRECIO_BOLETO pb
@@ -213,6 +216,8 @@ def get_precios(funcion_id: int, db: Session):
                 tb.tipo_boleto_id,
                 tb.nombre AS tipo_boleto,
                 pb.precio,
+                COALESCE(pb.cargo_extra, 0) AS cargo_extra,
+                pb.concepto_extra,
                 pb.cargo_servicio_online,
                 pb.area_category_code
             FROM FUNCION f
@@ -232,6 +237,8 @@ def get_precios(funcion_id: int, db: Session):
                 tb.tipo_boleto_id,
                 tb.nombre AS tipo_boleto,
                 pb.precio,
+                COALESCE(pb.cargo_extra, 0) AS cargo_extra,
+                pb.concepto_extra,
                 pb.cargo_servicio_online,
                 pb.area_category_code
             FROM FUNCION f
@@ -251,6 +258,8 @@ def get_precios(funcion_id: int, db: Session):
                 tb.tipo_boleto_id,
                 tb.nombre AS tipo_boleto,
                 pb.precio,
+                COALESCE(pb.cargo_extra, 0) AS cargo_extra,
+                pb.concepto_extra,
                 pb.cargo_servicio_online,
                 pb.area_category_code
             FROM FUNCION f
@@ -280,12 +289,101 @@ def get_precios(funcion_id: int, db: Session):
             "tipo_boleto_id":   p.tipo_boleto_id,
             "tipo_boleto":      p.tipo_boleto,
             "precio":           float(p.precio),
+            "cargo_extra":      float(p.cargo_extra or 0),
+            "concepto_extra":   p.concepto_extra,
             "cargo_servicio":   float(p.cargo_servicio_online),
-            "total_online":     float(p.precio + p.cargo_servicio_online),
+            "total_online":     float(p.precio + (p.cargo_extra or 0) + p.cargo_servicio_online),
             "area_code":        final_area,
         })
 
     return {
         "funcion_id": funcion_id,
         "tarifas": tarifas,
+    }
+
+
+MESES_ES = [
+    "ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO",
+    "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"
+]
+
+def get_proximos_estrenos(db: Session):
+    """
+    Obtiene dinámicamente las películas cuya primera función activa disponible
+    es estrictamente posterior a hoy (MIN(fecha_funcion) > CURRENT_DATE),
+    separando preventas activas masivas/especiales y próximos estrenos ordenados por fecha.
+    Así se excluyen automáticamente todas las películas que ya están hoy en cartelera
+    o cuyas funciones ya terminaron en semanas pasadas.
+    """
+    filas = db.execute(text("""
+        SELECT 
+            p.pelicula_id,
+            p.titulo,
+            p.clasificacion,
+            p.duracion_min,
+            p.poster_url,
+            p.trailer_url,
+            p.genero,
+            p.categoria,
+            MIN(f.fecha_funcion) AS fecha_estreno,
+            COUNT(f.funcion_id) AS total_funciones,
+            COUNT(DISTINCT s.complejo_id) AS total_complejos
+        FROM PELICULA p
+        JOIN FUNCION f ON f.pelicula_id = p.pelicula_id
+        JOIN SALA s ON f.sala_id = s.sala_id
+        WHERE f.activa = TRUE
+          AND f.fecha_funcion >= CURRENT_DATE
+        GROUP BY p.pelicula_id, p.titulo, p.clasificacion, p.duracion_min,
+                 p.poster_url, p.trailer_url, p.genero, p.categoria
+        HAVING MIN(f.fecha_funcion) > CURRENT_DATE
+        ORDER BY MIN(f.fecha_funcion) ASC, COUNT(f.funcion_id) DESC
+    """)).fetchall()
+
+    preventas = []
+    proximos = []
+
+    for r in filas:
+        f_date = r.fecha_estreno
+        fecha_label = f"{f_date.day:02d} DE {MESES_ES[f_date.month - 1]}"
+        titulo_upper = (r.titulo or "").upper()
+        genero_upper = (r.genero or "").upper()
+
+        if "INFINITY VISION" in titulo_upper:
+            badge = "INFINITY VISION"
+        elif "CONCIERTO" in genero_upper or "EN VIVO" in titulo_upper or "LIVE" in titulo_upper:
+            badge = "IDIOMA ORIGINAL"
+        else:
+            badge = "PREVENTA"
+
+        item = {
+            "pelicula_id": r.pelicula_id,
+            "titulo": r.titulo,
+            "clasificacion": r.clasificacion or "TBC",
+            "duracion_min": r.duracion_min or 120,
+            "poster_url": r.poster_url,
+            "trailer_url": r.trailer_url,
+            "genero": r.genero or "CARTELERA",
+            "fecha_estreno": str(f_date),
+            "fecha_label": fecha_label,
+            "badge": badge,
+            "total_funciones": int(r.total_funciones),
+            "total_complejos": int(r.total_complejos),
+        }
+
+        es_preventa_destacada = (
+            r.total_complejos >= 3
+            or r.total_funciones >= 15
+            or (r.categoria or "").lower() == "preventa"
+            or "CONCIERTO" in genero_upper
+            or "INFINITY VISION" in titulo_upper
+        )
+
+        if es_preventa_destacada:
+            preventas.append(item)
+
+        proximos.append(item)
+
+    return {
+        "preventas": preventas,
+        "proximos_estrenos": proximos,
     }

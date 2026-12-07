@@ -1,0 +1,15 @@
+-- ============================================================
+-- Viernes V5.0 — Precios de Boleto (reemplazo limpio por complejo) — 20261203_1328
+-- ============================================================
+BEGIN;
+
+DELETE FROM PRECIO_BOLETO WHERE complejo_id IN (1);
+
+INSERT INTO PRECIO_BOLETO (complejo_id, formato_id, tipo_boleto_id, tipo_sala, area_category_code, precio, cargo_servicio_online, cargo_extra, concepto_extra) VALUES (1, 11, 1, 'Tradicional', '0000000001', 66.00, 0.00, 0.00, NULL) ON CONFLICT ON CONSTRAINT uq_precio_boleto DO UPDATE SET precio = EXCLUDED.precio, cargo_servicio_online = EXCLUDED.cargo_servicio_online, cargo_extra = EXCLUDED.cargo_extra, concepto_extra = EXCLUDED.concepto_extra;
+INSERT INTO PRECIO_BOLETO (complejo_id, formato_id, tipo_boleto_id, tipo_sala, area_category_code, precio, cargo_servicio_online, cargo_extra, concepto_extra) VALUES (1, 11, 8, 'Tradicional', '0000000001', 53.00, 0.00, 0.00, NULL) ON CONFLICT ON CONSTRAINT uq_precio_boleto DO UPDATE SET precio = EXCLUDED.precio, cargo_servicio_online = EXCLUDED.cargo_servicio_online, cargo_extra = EXCLUDED.cargo_extra, concepto_extra = EXCLUDED.concepto_extra;
+INSERT INTO PRECIO_BOLETO (complejo_id, formato_id, tipo_boleto_id, tipo_sala, area_category_code, precio, cargo_servicio_online, cargo_extra, concepto_extra) VALUES (1, 11, 9, 'Tradicional', '0000000001', 53.00, 0.00, 0.00, NULL) ON CONFLICT ON CONSTRAINT uq_precio_boleto DO UPDATE SET precio = EXCLUDED.precio, cargo_servicio_online = EXCLUDED.cargo_servicio_online, cargo_extra = EXCLUDED.cargo_extra, concepto_extra = EXCLUDED.concepto_extra;
+INSERT INTO PRECIO_BOLETO (complejo_id, formato_id, tipo_boleto_id, tipo_sala, area_category_code, precio, cargo_servicio_online, cargo_extra, concepto_extra) VALUES (1, 12, 10, 'Tradicional', '0000000001', 77.00, 0.00, 3.00, 'Renta Lentes 3D') ON CONFLICT ON CONSTRAINT uq_precio_boleto DO UPDATE SET precio = EXCLUDED.precio, cargo_servicio_online = EXCLUDED.cargo_servicio_online, cargo_extra = EXCLUDED.cargo_extra, concepto_extra = EXCLUDED.concepto_extra;
+INSERT INTO PRECIO_BOLETO (complejo_id, formato_id, tipo_boleto_id, tipo_sala, area_category_code, precio, cargo_servicio_online, cargo_extra, concepto_extra) VALUES (1, 12, 11, 'Tradicional', '0000000001', 64.00, 0.00, 3.00, 'Renta Lentes 3D') ON CONFLICT ON CONSTRAINT uq_precio_boleto DO UPDATE SET precio = EXCLUDED.precio, cargo_servicio_online = EXCLUDED.cargo_servicio_online, cargo_extra = EXCLUDED.cargo_extra, concepto_extra = EXCLUDED.concepto_extra;
+INSERT INTO PRECIO_BOLETO (complejo_id, formato_id, tipo_boleto_id, tipo_sala, area_category_code, precio, cargo_servicio_online, cargo_extra, concepto_extra) VALUES (1, 12, 12, 'Tradicional', '0000000001', 64.00, 0.00, 3.00, 'Renta Lentes 3D') ON CONFLICT ON CONSTRAINT uq_precio_boleto DO UPDATE SET precio = EXCLUDED.precio, cargo_servicio_online = EXCLUDED.cargo_servicio_online, cargo_extra = EXCLUDED.cargo_extra, concepto_extra = EXCLUDED.concepto_extra;
+
+COMMIT;

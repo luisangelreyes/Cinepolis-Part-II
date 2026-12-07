@@ -12,13 +12,10 @@ export function TicketPage() {
 
   const { ticket, carritoData, carritoFuncionId, complejoSlug, carritoModoAlimentos } = location.state || {};
 
-  // If no ticket, redirect home
-  if (!ticket) {
-    return <Navigate to="/" replace />;
-  }
-
   // Fetch function data (for movie, room, time, seats mapping)
-  const { data: mapaData } = useAsientosFuncion(carritoModoAlimentos ? 0 : carritoFuncionId);
+  const { data: mapaData } = useAsientosFuncion(
+    !ticket || carritoModoAlimentos ? 0 : carritoFuncionId
+  );
 
   // Fetch dulceria data (for product mapping)
   const { data: menuData } = useQuery({
@@ -67,10 +64,15 @@ export function TicketPage() {
     return `Hoy, ${hour}:${m} ${ampm}`;
   };
 
+  // If no ticket, redirect home
+  if (!ticket) {
+    return <Navigate to="/" replace />;
+  }
+
   const codeStr = `WQ2N${ticket.venta_id}W9`.toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[#3B79F6] flex flex-col items-center py-10 font-sans text-white">
+    <div className="min-h-screen bg-[#142B74] flex flex-col items-center py-10 font-body text-white">
       {/* Top Logo */}
       <div className="mb-6">
         <svg viewBox="0 0 100 100" className="w-12 h-12 fill-white">
@@ -147,7 +149,7 @@ export function TicketPage() {
 
       <button
         onClick={() => navigate("/")}
-        className="mt-4 px-8 py-3 bg-white/20 hover:bg-white/30 text-white rounded-xl transition-colors font-bold text-sm tracking-wide"
+        className="mt-4 px-8 py-3 bg-white text-[#142B74] hover:bg-[#F8FAFC] rounded-[5px] transition-colors font-semibold text-sm tracking-wide cursor-pointer shadow-md"
       >
         Volver a Cartelera
       </button>

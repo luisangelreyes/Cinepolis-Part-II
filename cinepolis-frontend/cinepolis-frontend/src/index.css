@@ -1,51 +1,113 @@
-@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Sora:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 
-@theme {
-  --color-cine-bg: #12141c;
-  --color-cine-bg-raised: #1a1d29;
-  --color-cine-cream: #f5f1e8;
-  --color-cine-cream-dim: #b8b3a6;
-  --color-cine-gold: #f2b705;
-  --color-cine-crimson: #c81e3a;
-  --color-cine-crimson-dim: #8a1527;
-  --color-cine-slate: #7c8194;
-  --color-cine-line: #262a3a;
+/* ==========================================================================
+   CINÉPOLIS FRONTEND — UI EDITORIAL LIMPIA × BRAND BOOK OFICIAL
+   Balance cromático oficial (cinepolis-brand-book.pdf):
+     - 60% Background: #FFFFFF
+     - 25% Text / Ink: #111827
+     - 10% Primary:    #142B74
+     -  5% Accent:     #879FF1  (solo acentos, bordes y foco — nunca texto de párrafo)
+   ========================================================================== */
 
-  --font-display: "Bebas Neue", sans-serif;
-  --font-body: "Sora", system-ui, sans-serif;
+@theme {
+  --color-cp-primary: #142B74;
+  --color-cp-primary-hover: #1d3c9c;
+  --color-cp-accent: #879FF1;
+  --color-cp-ink: #111827;
+  --color-cp-paper: #FFFFFF;
+  --color-cp-muted: #6B7280;
+  --color-cp-border: #E5E7EB;
+  --color-cp-surface: #F8FAFC;
+
+  /* Compatibilidad con tokens heredados mapeados al Brand Book claro */
+  --color-cine-bg: #FFFFFF;
+  --color-cine-bg-raised: #F8FAFC;
+  --color-cine-cream: #111827;
+  --color-cine-cream-dim: #374151;
+  --color-cine-gold: #142B74;
+  --color-cine-crimson: #DC2626;
+  --color-cine-crimson-dim: #9CA3AF;
+  --color-cine-slate: #6B7280;
+  --color-cine-line: #E5E7EB;
+
+  --font-display: "Barlow Condensed", "Inter", sans-serif;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", monospace;
 }
 
+:root {
+  --cp-primary: #142B74;
+  --cp-accent: #879FF1;
+  --cp-ink: #111827;
+  --cp-paper: #FFFFFF;
+  --cp-muted: #6B7280;
+  --cp-border: #E5E7EB;
+  --cp-surface: #F8FAFC;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 html {
-  color-scheme: dark;
+  color-scheme: light;
+  scroll-behavior: smooth;
 }
 
 body {
-  background-color: var(--color-cine-bg);
-  color: var(--color-cine-cream);
+  background-color: var(--cp-paper);
+  color: var(--cp-ink);
   font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Grano sutil de proyector, muy tenue, no debe leerse como "efecto AI" */
-.film-grain {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 50;
-  opacity: 0.035;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
 ::selection {
-  background: var(--color-cine-gold);
-  color: var(--color-cine-bg);
+  background: var(--cp-primary);
+  color: #FFFFFF;
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-cine-gold);
+  outline: 2px solid var(--cp-accent);
   outline-offset: 2px;
+}
+
+/* Ocultar scrollbars en rieles horizontales de pósters */
+.hide-scrollbar {
+  scrollbar-width: none;
+}
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Scrollbar delgada para franja de fechas y árbol de zonas */
+.thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #CBD5E1 #E5E7EB;
+}
+.thin-scrollbar::-webkit-scrollbar {
+  height: 5px;
+  width: 6px;
+}
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: #E5E7EB;
+}
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background: #9CA3AF;
+  border-radius: 3px;
+}
+
+@keyframes cpFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cp-fade-in {
+  animation: cpFadeIn 0.26s var(--ease);
 }
 
 @media (prefers-reduced-motion: reduce) {

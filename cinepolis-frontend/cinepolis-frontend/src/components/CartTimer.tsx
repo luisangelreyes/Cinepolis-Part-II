@@ -63,10 +63,10 @@ export function CartTimer() {
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
       <div className="bg-white rounded-3xl w-full max-w-lg p-8 shadow-2xl flex flex-col items-center text-center animate-in fade-in zoom-in-95 duration-200">
-        <h2 className="text-[#0b162c] text-3xl font-extrabold mb-3 font-body">Hola, amig@, ¿hay alguien en casa?</h2>
-        <p className="text-gray-500 text-sm mb-6 font-body">¿Sigues ahí? El tiempo para realizar tu compra está por agotarse.</p>
+        <h2 className="text-[#111827] text-3xl font-extrabold mb-3 font-display uppercase">¿Sigues en tu compra?</h2>
+        <p className="text-[#6B7280] text-sm mb-6 font-body">El tiempo de reserva de tus asientos está por agotarse.</p>
         
-        <p className="text-[#e31837] text-4xl font-black mb-8 font-mono tracking-widest">{timeString}</p>
+        <p className="text-[#142B74] text-4xl font-black mb-8 font-mono tracking-widest">{timeString}</p>
 
         <button
           disabled={extending}
@@ -88,7 +88,7 @@ export function CartTimer() {
               setExtending(false);
             }
           }}
-          className="bg-[#3e7af0] hover:bg-[#3263c9] disabled:opacity-50 text-white font-bold py-4 px-8 rounded-xl w-full max-w-sm transition-colors text-lg shadow-lg shadow-blue-500/30 font-body"
+          className="bg-[#142B74] hover:bg-[#1d3c9c] disabled:opacity-50 text-white font-semibold py-3.5 px-8 rounded-[5px] w-full max-w-sm transition-colors text-base shadow-md font-body cursor-pointer"
         >
           {extending ? "Extendiendo tiempo..." : "Continuar compra"}
         </button>

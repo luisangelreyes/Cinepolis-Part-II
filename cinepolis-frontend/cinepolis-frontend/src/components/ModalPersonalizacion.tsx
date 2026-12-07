@@ -404,7 +404,7 @@ export function ModalPersonalizacion({ producto, onAgregar, onCerrar }: ModalPer
               <button
                 onClick={handleSiguiente}
                 disabled={!pasoValido()}
-                className="bg-[#417df7] hover:bg-[#3263c9] disabled:opacity-50 disabled:cursor-not-allowed transition-colors rounded-xl px-12 py-3 font-bold text-white text-sm shadow-md"
+                className="bg-[#142B74] hover:bg-[#1d3c9c] disabled:opacity-50 disabled:cursor-not-allowed transition-colors rounded-[5px] px-12 py-3 font-semibold text-white text-sm shadow-sm cursor-pointer"
               >
                 {step === 0 ? "Personalizar" : (step === totalPasos ? "Agregar al Carrito" : "Siguiente")}
               </button>

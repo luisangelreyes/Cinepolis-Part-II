@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 # Las credenciales se cargan desde el archivo .env en la raíz del
 # proyecto backend. Nunca pongas contraseñas directamente aquí.
 # =================================================================
-load_dotenv()
+load_dotenv(os.path.join(os.path.dirname(__file__), "../.env"))
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 

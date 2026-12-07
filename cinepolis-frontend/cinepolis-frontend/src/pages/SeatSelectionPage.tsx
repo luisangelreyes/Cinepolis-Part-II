@@ -26,9 +26,9 @@ function formatHora(horario: string): string {
 
 /* ─── Modal de selección de boletos ─── */
 interface ModalBoletosProps {
-  tarifas: { tipo_boleto_id: number; tipo_boleto: string; precio: number; cargo_servicio: number; total_online: number; area_code: string }[];
+  tarifas: { tipo_boleto_id: number; tipo_boleto: string; precio: number; cargo_extra?: number; concepto_extra?: string | null; cargo_servicio: number; total_online: number; area_code: string }[];
   asientosSeleccionados: AsientoAPI[];
-  onConfirmar: (asignacion: { tipo_boleto_id: number; total_online: number; tipo_boleto: string }[]) => void;
+  onConfirmar: (asignacion: { tipo_boleto_id: number; precio: number; cargo_extra: number; concepto_extra: string | null; total_online: number; tipo_boleto: string }[]) => void;
   onCerrar: () => void;
 }
 
@@ -99,7 +99,7 @@ function ModalBoletos({ tarifas, asientosSeleccionados, onConfirmar, onCerrar }:
   };
 
   const handleConfirmar = () => {
-    const asignacion: { tipo_boleto_id: number; total_online: number; tipo_boleto: string }[] = [];
+    const asignacion: { tipo_boleto_id: number; precio: number; cargo_extra: number; concepto_extra: string | null; total_online: number; tipo_boleto: string }[] = [];
     // Hacemos una copia profunda de las cantidades para descontarlas
     const pendientes = { ...cantidades };
     
@@ -113,6 +113,9 @@ function ModalBoletos({ tarifas, asientosSeleccionados, onConfirmar, onCerrar }:
         pendientes[selectedTarifa.tipo_boleto_id]--;
         asignacion.push({
           tipo_boleto_id: selectedTarifa.tipo_boleto_id,
+          precio: selectedTarifa.precio,
+          cargo_extra: selectedTarifa.cargo_extra ?? 0,
+          concepto_extra: selectedTarifa.concepto_extra ?? null,
           total_online: selectedTarifa.total_online,
           tipo_boleto: selectedTarifa.tipo_boleto
         });
@@ -123,12 +126,12 @@ function ModalBoletos({ tarifas, asientosSeleccionados, onConfirmar, onCerrar }:
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-cine-bg border border-cine-line rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden my-8">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#090D16]/75 backdrop-blur-sm overflow-y-auto">
+      <div className="bg-white border border-[#E5E7EB] rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden my-8">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-cine-line sticky top-0 bg-cine-bg z-10">
-          <h2 className="font-display text-xl tracking-wide">Selecciona tus boletos</h2>
-          <button onClick={onCerrar} className="text-cine-slate hover:text-cine-cream transition-colors text-2xl leading-none">×</button>
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#E5E7EB] sticky top-0 bg-white z-10">
+          <h2 className="font-display text-2xl font-extrabold uppercase tracking-wide text-[#111827]">Selecciona tus boletos</h2>
+          <button onClick={onCerrar} className="text-[#6B7280] hover:text-[#111827] transition-colors text-2xl leading-none cursor-pointer">×</button>
         </div>
 
         {/* Ticket types agrupados por area_code */}
@@ -155,7 +158,14 @@ function ModalBoletos({ tarifas, asientosSeleccionados, onConfirmar, onCerrar }:
                     <div key={t.tipo_boleto_id} className="flex items-center justify-between bg-cine-bg-raised border border-cine-line rounded-xl px-4 py-3">
                       <div>
                         <p className="text-cine-cream font-semibold text-sm">{t.tipo_boleto}</p>
-                        <p className="text-cine-gold font-mono text-sm">${t.total_online.toFixed(2)}</p>
+                        <p className="text-cine-gold font-mono text-sm">
+                          ${t.precio.toFixed(2)}
+                          {(t.cargo_extra ?? 0) > 0 && (
+                            <span className="text-[11px] text-cine-slate ml-1.5">
+                              + ${(t.cargo_extra ?? 0).toFixed(2)} {t.concepto_extra || "Cargo extra"}
+                            </span>
+                          )}
+                        </p>
                       </div>
                       <div className="flex items-center gap-3">
                         <button
@@ -171,7 +181,7 @@ function ModalBoletos({ tarifas, asientosSeleccionados, onConfirmar, onCerrar }:
                         <button
                           onClick={() => setQty(area_code, t.tipo_boleto_id, 1)}
                           disabled={getAssignedForArea(area_code) >= totalSeats}
-                          className="w-8 h-8 rounded-full bg-cine-gold text-cine-bg hover:bg-cine-gold/90 transition-colors disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-lg font-bold"
+                          className="w-8 h-8 rounded-full bg-[#142B74] text-white hover:bg-[#1d3c9c] transition-colors disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center text-lg font-bold cursor-pointer"
                         >
                           +
                         </button>
@@ -185,11 +195,11 @@ function ModalBoletos({ tarifas, asientosSeleccionados, onConfirmar, onCerrar }:
         </div>
 
         {/* Footer */}
-        <div className="px-6 pb-6 space-y-3 sticky bottom-0 bg-cine-bg border-t border-cine-line pt-4">
+        <div className="px-6 pb-6 space-y-3 sticky bottom-0 bg-white border-t border-[#E5E7EB] pt-4">
           <button
             onClick={handleConfirmar}
             disabled={!isReady}
-            className="w-full bg-[#e31837] hover:bg-[#c41530] disabled:opacity-40 disabled:cursor-not-allowed transition-colors rounded-xl py-3.5 font-bold tracking-wide text-white text-sm"
+            className="w-full bg-[#142B74] hover:bg-[#1d3c9c] disabled:opacity-40 disabled:cursor-not-allowed transition-colors rounded-[5px] py-3.5 font-semibold tracking-wide text-white text-sm cursor-pointer"
           >
             Continuar
           </button>
@@ -245,7 +255,7 @@ export function SeatSelectionPage() {
             asiento_id: i.asiento_id!,
             etiqueta: a.etiqueta,
             tipo: tarifa?.tipo_boleto ?? "Boleto",
-            precio: Number(i.precio_unitario),
+            precio: Number(i.precio_unitario) + Number(i.cargo_extra ?? 0),
           };
         });
       setConfirmedItems(items);
@@ -253,7 +263,7 @@ export function SeatSelectionPage() {
   }, [carritoData, mapaData, preciosData]);
 
   const mutAgregar = useMutation({
-    mutationFn: async (payload: { asientos: AsientoAPI[]; asignacion: { tipo_boleto_id: number; total_online: number; tipo_boleto: string }[] }) => {
+    mutationFn: async (payload: { asientos: AsientoAPI[]; asignacion: { tipo_boleto_id: number; precio: number; cargo_extra: number; concepto_extra: string | null; total_online: number; tipo_boleto: string }[] }) => {
       let cid = carritoId;
       if (!cid) {
         const nuevo = await crearCarrito({});
@@ -268,7 +278,9 @@ export function SeatSelectionPage() {
         const res = await agregarAsientoCarrito(cid, {
           asiento_id: asiento.asiento_id,
           tipo_boleto_id: tipo.tipo_boleto_id,
-          precio_unitario: tipo.total_online,
+          precio_unitario: tipo.precio,
+          cargo_extra: tipo.cargo_extra,
+          concepto_extra: tipo.concepto_extra,
         });
         results.push({ asiento, tipo, detalleCarritoId: res.detalle_carrito_id });
       }
@@ -311,7 +323,7 @@ export function SeatSelectionPage() {
   };
 
   const handleConfirmarBoletos = async (
-    asignacion: { tipo_boleto_id: number; total_online: number; tipo_boleto: string }[]
+    asignacion: { tipo_boleto_id: number; precio: number; cargo_extra: number; concepto_extra: string | null; total_online: number; tipo_boleto: string }[]
   ) => {
     if (!mapaData) return;
     const flatAsientos = Object.values(mapaData.mapa).flat() as AsientoAPI[];
@@ -525,7 +537,7 @@ export function SeatSelectionPage() {
                   <button
                     disabled={procesando}
                     onClick={() => setShowModal(true)}
-                    className="w-full bg-[#e31837] hover:bg-[#c41530] disabled:opacity-40 transition-colors rounded-xl py-3.5 font-bold tracking-wide text-white text-sm shadow-md"
+                    className="w-full bg-[#142B74] hover:bg-[#1d3c9c] disabled:opacity-40 transition-colors rounded-[5px] py-3.5 font-semibold tracking-wide text-white text-sm shadow-sm cursor-pointer"
                   >
                     {procesando ? "Guardando…" : "Seleccionar mis boletos"}
                   </button>
@@ -535,7 +547,7 @@ export function SeatSelectionPage() {
                 {confirmedItems.length > 0 && preSeleccion.size === 0 && (
                   <button
                     onClick={() => navigate("/carrito")}
-                    className="w-full bg-[#e31837] hover:bg-[#c41530] transition-colors rounded-xl py-3.5 font-bold tracking-wide text-white text-sm shadow-md"
+                    className="w-full bg-[#142B74] hover:bg-[#1d3c9c] transition-colors rounded-[5px] py-3.5 font-semibold tracking-wide text-white text-sm shadow-sm cursor-pointer"
                   >
                     Continuar con dulcería
                   </button>
@@ -544,7 +556,7 @@ export function SeatSelectionPage() {
                 {/* Go back */}
                 <button
                   onClick={() => navigate(-1)}
-                  className="w-full bg-transparent border border-cine-line text-cine-slate hover:text-cine-cream hover:border-cine-cream-dim transition-colors rounded-xl py-3 font-semibold text-sm"
+                  className="w-full bg-white border border-[#E5E7EB] text-[#6B7280] hover:text-[#142B74] hover:border-[#142B74] transition-colors rounded-[5px] py-3 font-semibold text-sm cursor-pointer"
                 >
                   Volver
                 </button>

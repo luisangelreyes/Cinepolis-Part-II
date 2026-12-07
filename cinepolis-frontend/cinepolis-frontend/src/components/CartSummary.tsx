@@ -55,6 +55,8 @@ export function CartSummary({ onClose }: CartSummaryProps) {
           etiqueta: a?.etiqueta ?? `ID ${i.asiento_id}`,
           tipo: tarifa?.tipo_boleto ?? "Boleto",
           precio: Number(i.precio_unitario),
+          cargo_extra: Number(i.cargo_extra ?? 0),
+          concepto_extra: i.concepto_extra as string | null | undefined,
         };
       });
   }, [carritoData, mapaData, preciosData]);
@@ -80,7 +82,7 @@ export function CartSummary({ onClose }: CartSummaryProps) {
   }, [carritoData, menuData]);
 
   const subtotalDulceria = productosEnCarrito.reduce((a, p) => a + p.precio * p.cantidad, 0);
-  const subtotalBoletos = boletosEnCarrito.reduce((a, b) => a + b.precio, 0);
+  const subtotalBoletos = boletosEnCarrito.reduce((a, b) => a + b.precio + b.cargo_extra, 0);
   const subtotal = subtotalBoletos + subtotalDulceria;
 
   const posterFallback = mapaData
@@ -90,17 +92,17 @@ export function CartSummary({ onClose }: CartSummaryProps) {
   return (
     <div className="bg-cine-bg-raised border border-cine-line rounded-xl overflow-hidden shadow-2xl h-full flex flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 bg-[#0a182b] border-b border-cine-line shrink-0">
+      <div className="flex items-center justify-between px-4 py-3.5 bg-[#142B74] border-b border-[#E5E7EB] shrink-0">
         <div className="flex items-center gap-2">
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-cine-gold" viewBox="0 0 20 20" fill="currentColor">
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-[#879FF1]" viewBox="0 0 20 20" fill="currentColor">
             <path d="M3 1a1 1 0 000 2h1.22l.305 1.222a.997.997 0 00.01.042l1.358 5.43-.893.892C3.74 11.846 4.632 14 6.414 14H15a1 1 0 000-2H6.414l1-1H14a1 1 0 00.894-.553l3-6A1 1 0 0017 3H6.28l-.31-1.243A1 1 0 005 1H3zM16 16.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zM6.5 18a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" />
           </svg>
-          <span className="text-sm font-bold text-white uppercase tracking-wide">Tu carrito</span>
+          <span className="text-sm font-bold text-white uppercase tracking-wide">Tu orden</span>
         </div>
         <div className="flex items-center gap-4">
-          <span className="font-display text-lg text-white">${subtotal.toFixed(2)}</span>
+          <span className="font-display text-xl font-extrabold text-white">${subtotal.toFixed(2)}</span>
           {onClose && (
-            <button onClick={handleClose} className="text-cine-slate hover:text-white transition-colors">
+            <button onClick={handleClose} className="text-white/75 hover:text-white transition-colors cursor-pointer">
               <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                 <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
               </svg>
@@ -141,9 +143,17 @@ export function CartSummary({ onClose }: CartSummaryProps) {
             </p>
             <div className="space-y-1.5">
               {boletosEnCarrito.map((b, idx) => (
-                <div key={idx} className="flex justify-between text-xs">
-                  <span className="text-cine-cream-dim">{b.tipo} · {b.etiqueta}</span>
-                  <span className="font-mono text-cine-gold">${b.precio.toFixed(2)}</span>
+                <div key={idx} className="space-y-0.5">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-cine-cream-dim">{b.tipo} · {b.etiqueta}</span>
+                    <span className="font-mono text-cine-gold">${b.precio.toFixed(2)}</span>
+                  </div>
+                  {b.cargo_extra > 0 && (
+                    <div className="flex justify-between text-[10px] text-cine-slate pl-2">
+                      <span>+ {b.concepto_extra || "Renta Lentes 3D"}</span>
+                      <span className="font-mono">${b.cargo_extra.toFixed(2)}</span>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -213,7 +223,7 @@ export function CartSummary({ onClose }: CartSummaryProps) {
             navigate("/checkout");
           }}
           disabled={productosEnCarrito.length === 0 && boletosEnCarrito.length === 0}
-          className="w-full bg-[#e31837] hover:bg-[#c41530] disabled:opacity-40 disabled:cursor-not-allowed transition-colors rounded-xl py-3.5 font-bold tracking-wide text-white text-sm shadow-md"
+          className="w-full bg-[#142B74] hover:bg-[#1d3c9c] disabled:opacity-40 disabled:cursor-not-allowed transition-colors rounded-[5px] py-3.5 font-semibold tracking-wide text-white text-sm shadow-sm cursor-pointer"
         >
           Proceder al pago
         </button>

@@ -6,29 +6,7 @@ import { getDulceria, getCarrito, agregarProductoCarrito, eliminarItemCarrito, c
 import type { ProductoDulceria } from "../types/api";
 import { ModalPersonalizacion } from "../components/ModalPersonalizacion";
 import { CartSummary } from "../components/CartSummary";
-import { ConfirmChangeComplexModal } from "../components/ConfirmChangeComplexModal";
-
-const COMPLEJOS = [
-  { slug: "cinepolis-la-florida-acayucan", nombre: "La Florida (Acayucan)" },
-  { slug: "cinepolis-vip-el-dorado-veracruz", nombre: "VIP El Dorado Veracruz" },
-  { slug: "cinepolis-las-americas-veracruz", nombre: "Las Américas Veracruz" },
-  { slug: "cinepolis-vip-las-americas-veracruz", nombre: "VIP Las Américas Veracruz" },
-  { slug: "cinepolis-el-dorado-coatzacoalcos", nombre: "Dorado Coatzacoalcos" },
-  { slug: "cinepolis-acaya-coatzacoalcos", nombre: "Acaya Coatzacoalcos" },
-  { slug: "cinepolis-plaza-shangri-la-cordoba", nombre: "Plaza Shangri-La" },
-  { slug: "cinepolis-plaza-museo-xalapa", nombre: "Plaza Museo (Xalapa)" },
-  { slug: "cinepolis-plaza-crystal-xalapa", nombre: "Plaza Cristal (Xalapa)" },
-  { slug: "cinepolis-vip-las-americas-xalapa", nombre: "VIP Xalapa" },
-  { slug: "cinepolis-plaza-las-americas-xalapa", nombre: "Xalapa Las Américas" },
-  { slug: "cinepolis-chedraui-martinez-de-la-torre", nombre: "Martínez de la Torre" },
-  { slug: "cinepolis-plaza-minatitlan", nombre: "Minatitlán" },
-  { slug: "cinepolis-plaza-valle-orizaba", nombre: "Valle Orizaba" },
-  { slug: "cinepolis-rio-blanco-orizaba", nombre: "Río Blanco" },
-  { slug: "cinepolis-plaza-crystal-tuxpan", nombre: "Tuxpan" },
-  { slug: "cinepolis-portal-veracruz", nombre: "Portal Veracruz" },
-  { slug: "cinepolis-plaza-del-puerto-veracruz", nombre: "Plaza del Puerto" },
-  { slug: "cinepolis-el-dorado-veracruz", nombre: "El Dorado Veracruz" }
-];
+import { getComplejoBySlug } from "../data/complejos";
 
 /* ─── Tarjeta de Producto ─── */
 interface ProductoCardProps {
@@ -54,23 +32,23 @@ function ProductoCard({ producto, cantidadEnCarrito, onAgregar, onQuitar, isLoad
           <div className="w-full h-full flex items-center justify-center text-cine-slate text-xs">Sin imagen</div>
         )}
         {producto.personalizacion.length > 0 && (
-          <span className="absolute top-2 left-2 bg-cine-gold text-cine-bg text-[9px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-wider">
+          <span className="absolute top-2 left-2 bg-[#142B74] text-white text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
             Personalizable
           </span>
         )}
       </div>
-      <div className="p-3 flex flex-col flex-1">
-        <h3 className="font-bold text-cine-cream text-sm leading-tight mb-1 line-clamp-2">{producto.nombre}</h3>
-        <p className="text-cine-slate text-[10px] mb-3 line-clamp-2 flex-1 leading-relaxed">{producto.descripcion}</p>
+      <div className="p-3.5 flex flex-col flex-1 bg-white">
+        <h3 className="font-semibold text-[#111827] text-sm leading-tight mb-1 line-clamp-2">{producto.nombre}</h3>
+        <p className="text-[#6B7280] text-xs mb-3 line-clamp-2 flex-1 leading-relaxed">{producto.descripcion}</p>
 
-        <div className="flex items-center justify-between mt-auto pt-2 border-t border-cine-line/50">
-          <span className="font-mono text-base text-cine-gold font-bold">${producto.precio.toFixed(2)}</span>
+        <div className="flex items-center justify-between mt-auto pt-2.5 border-t border-[#E5E7EB]">
+          <span className="font-mono text-base text-[#111827] font-bold">${producto.precio.toFixed(2)}</span>
 
           {cantidadEnCarrito === 0 ? (
             <button
               onClick={onAgregar}
               disabled={isLoading}
-              className="bg-cine-gold text-cine-bg hover:bg-[#e5b33e] disabled:opacity-50 transition-colors px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider"
+              className="bg-[#142B74] text-white hover:bg-[#1d3c9c] disabled:opacity-50 transition-colors px-3 py-1.5 rounded-[4px] text-xs font-semibold uppercase tracking-wider cursor-pointer"
             >
               + Agregar
             </button>
@@ -79,15 +57,15 @@ function ProductoCard({ producto, cantidadEnCarrito, onAgregar, onQuitar, isLoad
               <button
                 onClick={onQuitar}
                 disabled={isLoading}
-                className="w-6 h-6 rounded-full border border-cine-line text-cine-cream hover:border-cine-crimson hover:text-cine-crimson transition-colors text-sm font-bold flex items-center justify-center"
+                className="w-7 h-7 rounded-[4px] border border-[#E5E7EB] text-[#111827] hover:border-[#142B74] transition-colors text-sm font-bold flex items-center justify-center cursor-pointer"
               >
                 −
               </button>
-              <span className="font-mono text-cine-cream font-bold text-sm w-4 text-center">{cantidadEnCarrito}</span>
+              <span className="font-mono text-[#111827] font-bold text-sm w-5 text-center">{cantidadEnCarrito}</span>
               <button
                 onClick={onAgregar}
                 disabled={isLoading}
-                className="w-6 h-6 rounded-full bg-cine-gold text-cine-bg hover:bg-cine-gold/80 transition-colors text-sm font-bold flex items-center justify-center"
+                className="w-7 h-7 rounded-[4px] bg-[#142B74] text-white hover:bg-[#1d3c9c] transition-colors text-sm font-bold flex items-center justify-center cursor-pointer"
               >
                 +
               </button>
@@ -104,7 +82,7 @@ export function AlimentosPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const complejoSlug = useAppStore((s) => s.complejoSlug);
-  const setComplejoSlug = useAppStore((s) => s.setComplejoSlug);
+  const setIsZoneModalOpen = useAppStore((s) => s.setIsZoneModalOpen);
   const carritoId = useAppStore((s) => s.carritoId);
   const carritoFuncionId = useAppStore((s) => s.carritoFuncionId);
   const setCarritoId = useAppStore((s) => s.setCarritoId);
@@ -112,7 +90,7 @@ export function AlimentosPage() {
 
   const [productoSeleccionado, setProductoSeleccionado] = useState<ProductoDulceria | null>(null);
   const catRefs = useRef<Record<string, HTMLElement | null>>({});
-  const [pendingSlug, setPendingSlug] = useState<string | null>(null);
+  const activeComplejo = getComplejoBySlug(complejoSlug);
 
   // Crear carrito si no existe
   const mutCrear = useMutation({
@@ -123,11 +101,13 @@ export function AlimentosPage() {
     },
   });
 
+  const { mutate: crearCarritoAlimentos, isPending: isCreatingCart } = mutCrear;
+
   useEffect(() => {
-    if (!carritoId && !mutCrear.isPending) {
-      mutCrear.mutate();
+    if (!carritoId && !isCreatingCart) {
+      crearCarritoAlimentos();
     }
-  }, [carritoId]);
+  }, [carritoId, isCreatingCart, crearCarritoAlimentos]);
 
   const { data: menuData, isLoading: isLoadingMenu } = useQuery({
     queryKey: ["dulceria", complejoSlug],
@@ -139,26 +119,6 @@ export function AlimentosPage() {
     queryFn: () => getCarrito(carritoId!),
     enabled: !!carritoId,
   });
-
-  const handleCambioComplejo = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const slug = e.target.value;
-    const hasItems = carritoData?.items && carritoData.items.length > 0;
-    
-    if (carritoId && hasItems) {
-      setPendingSlug(slug);
-    } else {
-      setComplejoSlug(slug);
-      setCarritoId(null);
-    }
-  };
-
-  const confirmComplexChange = () => {
-    if (pendingSlug) {
-      setComplejoSlug(pendingSlug);
-      setCarritoId(null);
-      setPendingSlug(null);
-    }
-  };
 
   const mutAgregar = useMutation({
     mutationFn: (payload: any) => agregarProductoCarrito(carritoId!, payload),
@@ -271,26 +231,21 @@ export function AlimentosPage() {
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-6 gap-4">
-            <h1 className="font-display text-4xl tracking-wide leading-none">Alimentos</h1>
+            <h1 className="font-display text-4xl font-extrabold uppercase text-[#142B74] tracking-wide leading-none">Dulcería</h1>
             {!carritoFuncionId && (
-              <div className="flex flex-col">
-                <label htmlFor="complejo-select" className="text-xs uppercase text-cine-slate mb-1 font-bold">Selecciona tu cine</label>
-                <select
-                  id="complejo-select"
-                  value={complejoSlug}
-                  onChange={handleCambioComplejo}
-                  className="bg-cine-bg-raised border border-cine-line rounded-lg px-3 py-2 text-sm text-cine-cream outline-none focus:border-cine-gold transition-colors min-w-[200px]"
-                >
-                  {COMPLEJOS.map(c => (
-                    <option key={c.slug} value={c.slug}>{c.nombre}</option>
-                  ))}
-                </select>
-              </div>
+              <button
+                type="button"
+                onClick={() => setIsZoneModalOpen(true)}
+                className="inline-flex items-center gap-2 border border-[#E5E7EB] hover:border-[#142B74] bg-white rounded-[4px] px-4 py-2 text-sm font-medium text-[#111827] hover:text-[#142B74] transition-colors cursor-pointer"
+              >
+                <span>Cinépolis {activeComplejo.nombre}</span>
+                <span className="text-xs text-[#142B74] font-semibold">Cambiar →</span>
+              </button>
             )}
           </div>
 
           {/* Category Tabs */}
-          <div className="sticky top-0 z-10 bg-cine-bg/95 backdrop-blur-sm border-b border-cine-line pb-3 mb-8 pt-2">
+          <div className="sticky top-[68px] z-10 bg-white/95 backdrop-blur-sm border-b border-[#E5E7EB] pb-3 mb-8 pt-2">
             <div className="flex overflow-x-auto gap-2 hide-scrollbar">
               {categorias.map(cat => (
                 <button
@@ -332,16 +287,10 @@ export function AlimentosPage() {
 
       {/* Columna Derecha: Sidebar Resumen */}
         {/* ── RIGHT: Sidebar ── */}
-        <aside className="lg:sticky lg:top-6 h-[calc(100vh-6rem)]">
+        <aside className="lg:sticky lg:top-24 h-[calc(100vh-7rem)]">
           <CartSummary />
         </aside>
       </div>
-
-      <ConfirmChangeComplexModal 
-        isOpen={pendingSlug !== null}
-        onConfirm={confirmComplexChange}
-        onCancel={() => setPendingSlug(null)}
-      />
     </>
   );
 }

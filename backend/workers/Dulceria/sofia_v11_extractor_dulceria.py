@@ -28,9 +28,9 @@ import random
 import csv
 from datetime import datetime
 
-# Evitar errores de codificación en Windows con emojis
+# Evitar errores de codificación en Windows con emojis y activar line-buffering
 if sys.platform == "win32":
-    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
@@ -186,21 +186,28 @@ def post_graphql(session, headers, operation, variables, query, reintentos=3):
     raise RuntimeError("Máximo de reintentos alcanzado.")
 
 def extraer_ids_menu(session, headers, cinema_id):
-    """Fase 1: IDs activos del menú de un complejo."""
+    """
+    Fase 1: TODOS los IDs del menú de un complejo (activos y agotados).
+    Retorna dict {api_id: bool_activo_en_menu}.
+    Si un producto aparece en más de una categoría (ej. 'Para ti' y 'Combos'),
+    se considera activo si cualquiera de sus apariciones trae active=True.
+    """
     data = post_graphql(session, headers, "MenuByType",
         {"country": "MX", "cinema": cinema_id,
          "menuType": "sellable", "userSession": ""},
         QUERY_MENU)
-    ids = []
+    estado_menu = {}
     for cat in (data.get("menuByType") or {}).get("categories", []):
         for p in cat.get("products") or []:
-            if p.get("active"):
-                ids.append(p["product"])
+            pid = str(p.get("product") or "").strip()
+            if pid:
+                estado_menu[pid] = estado_menu.get(pid, False) or bool(p.get("active"))
         for sub in cat.get("subCategories") or []:
             for p in sub.get("products") or []:
-                if p.get("active"):
-                    ids.append(p["product"])
-    return list(set(ids))
+                pid = str(p.get("product") or "").strip()
+                if pid:
+                    estado_menu[pid] = estado_menu.get(pid, False) or bool(p.get("active"))
+    return estado_menu
 
 def extraer_batch(session, headers, cinema_id, ids, tamano_lote=50):
     """BatchProducts paginado en lotes."""
@@ -215,35 +222,74 @@ def extraer_batch(session, headers, cinema_id, ids, tamano_lote=50):
             delay_aleatorio(1.5, 3.0)
     return resultados
 
-# ─── UPSERTS A BD ─────────────────────────────────────────────────────────────
+# ─── UPSERTS A BD (CON CACHÉ EN MEMORIA PARA EVITAR MILES DE ROUND-TRIPS) ────
 
-def upsert_categoria(conn, nombre):
-    """Retorna categoria_id. Crea la categoría si no existe."""
-    nombre = nombre.strip() or "Sin Categoría"
+def upsert_categoria(conn, nombre, db_cache):
+    """Retorna categoria_id buscando primero en caché sin distinguir mayúsculas/minúsculas."""
+    nombre = " ".join((nombre or "").strip().split()) or "Sin Categoría"
+    k = nombre.lower()
+    if k in db_cache["categorias"]:
+        return db_cache["categorias"][k]
+
     row = conn.execute(text("""
         INSERT INTO CATEGORIA_DULCERIA (nombre_categoria)
         VALUES (:n)
         ON CONFLICT (nombre_categoria) DO UPDATE SET nombre_categoria = EXCLUDED.nombre_categoria
         RETURNING categoria_id
     """), {"n": nombre}).fetchone()
+    db_cache["categorias"][k] = row[0]
     return row[0]
 
 def upsert_catalogo(conn, complejo_id, slug):
-    """Retorna catalogo_id. Crea el catálogo si no existe."""
+    """Retorna catalogo_id sin duplicar. Reutiliza el existente del complejo o lo crea."""
+    existente = conn.execute(text("""
+        SELECT catalogo_id FROM CATALOGO_COMPLEJO
+        WHERE complejo_id = :cid
+        ORDER BY catalogo_id
+        LIMIT 1
+    """), {"cid": complejo_id}).fetchone()
+    if existente:
+        return existente[0]
+
     nombre = f"Catálogo {slug}"
     row = conn.execute(text("""
         INSERT INTO CATALOGO_COMPLEJO (catalogo_nombre, complejo_id)
         VALUES (:n, :cid)
-        ON CONFLICT (complejo_id) DO UPDATE SET catalogo_nombre = EXCLUDED.catalogo_nombre
+        ON CONFLICT (complejo_id, catalogo_nombre) DO UPDATE SET catalogo_nombre = EXCLUDED.catalogo_nombre
         RETURNING catalogo_id
     """), {"n": nombre, "cid": complejo_id}).fetchone()
     return row[0]
 
-def upsert_producto(conn, prod, cat_id):
-    """Retorna producto_id. Crea o actualiza el producto."""
+def upsert_producto(conn, prod, cat_id, db_cache):
+    """Retorna producto_id usando caché en memoria; solo escribe en BD si es nuevo o cambió."""
+    api_id = str(prod.get("product") or "").strip()
     web = ((prod.get("resource") or {}).get("web") or {})
     est_raw = (prod.get("productStructure") or "simple").strip().lower()
     estructura = "combo" if est_raw in ("combo", "compound") else "simple"
+    nombre = limpiar(prod.get("productName"))
+    desc = limpiar(prod.get("productDescription")) or None
+    img_url = img(web.get("promotional") or web.get("normal") or web.get("wide") or web.get("icon"))
+
+    existente = db_cache["productos"].get(api_id)
+    if existente:
+        pid, old_nom, old_est, old_desc, old_img, old_cat = existente
+        new_desc = desc or old_desc
+        new_img = img_url or old_img
+        if (nombre, estructura, new_desc, new_img, cat_id) != (old_nom, old_est, old_desc, old_img, old_cat):
+            conn.execute(text("""
+                UPDATE PRODUCTO_DULCERIA SET
+                    nombre_producto = :nombre,
+                    estructura      = :estructura,
+                    descripcion     = :desc,
+                    imagen_url      = :img,
+                    categoria_id    = :cat_id
+                WHERE producto_id = :pid
+            """), {
+                "nombre": nombre, "estructura": estructura,
+                "desc": new_desc, "img": new_img, "cat_id": cat_id, "pid": pid,
+            })
+            db_cache["productos"][api_id] = (pid, nombre, estructura, new_desc, new_img, cat_id)
+        return pid
 
     row = conn.execute(text("""
         INSERT INTO PRODUCTO_DULCERIA
@@ -252,30 +298,30 @@ def upsert_producto(conn, prod, cat_id):
         ON CONFLICT (api_id) DO UPDATE SET
             nombre_producto = EXCLUDED.nombre_producto,
             estructura      = EXCLUDED.estructura,
-            descripcion     = EXCLUDED.descripcion,
-            imagen_url      = EXCLUDED.imagen_url,
+            descripcion     = COALESCE(EXCLUDED.descripcion, PRODUCTO_DULCERIA.descripcion),
+            imagen_url      = COALESCE(EXCLUDED.imagen_url, PRODUCTO_DULCERIA.imagen_url),
             categoria_id    = EXCLUDED.categoria_id
         RETURNING producto_id
     """), {
-        "api_id":    str(prod.get("product", "")),
-        "nombre":    limpiar(prod.get("productName")),
-        "estructura": estructura,
-        "desc":      limpiar(prod.get("productDescription")) or None,
-        "img":       img(web.get("promotional") or web.get("normal") or web.get("wide") or web.get("icon")),
-        "cat_id":    cat_id,
+        "api_id": api_id, "nombre": nombre, "estructura": estructura,
+        "desc": desc, "img": img_url, "cat_id": cat_id,
     }).fetchone()
+    db_cache["productos"][api_id] = (row[0], nombre, estructura, desc, img_url, cat_id)
     return row[0]
 
-def upsert_detalle_catalogo(conn, prod_id, catalogo_id, precio_actual, vendible):
-    """Upsert precio+disponibilidad. Retorna (detalle_id, precio_anterior_o_None)."""
-    # Leer precio anterior si existe
-    old = conn.execute(text("""
-        SELECT detalle_id, precio_actual
-        FROM DETALLE_CATALOGO
-        WHERE catalogo_id = :cat AND producto_id = :pid
-    """), {"cat": catalogo_id, "pid": prod_id}).fetchone()
-
-    precio_anterior = float(old[1]) if old else None
+def upsert_detalle_catalogo(conn, prod_id, catalogo_id, precio_actual, vendible, db_cache):
+    """Upsert precio+disponibilidad usando caché del complejo. Retorna (detalle_id, precio_anterior_o_None)."""
+    old = db_cache["detalles"].get(prod_id)
+    if old:
+        did, precio_anterior, disp_anterior = old
+        if round(precio_anterior, 2) != round(precio_actual, 2) or bool(disp_anterior) != bool(vendible):
+            conn.execute(text("""
+                UPDATE DETALLE_CATALOGO
+                SET precio_actual = :precio, disponibilidad = :disp
+                WHERE detalle_id = :did
+            """), {"precio": precio_actual, "disp": vendible, "did": did})
+            db_cache["detalles"][prod_id] = (did, precio_actual, bool(vendible))
+        return did, precio_anterior
 
     row = conn.execute(text("""
         INSERT INTO DETALLE_CATALOGO
@@ -291,50 +337,61 @@ def upsert_detalle_catalogo(conn, prod_id, catalogo_id, precio_actual, vendible)
         "cat":    catalogo_id,
         "pid":    prod_id,
     }).fetchone()
-
-    return row[0], precio_anterior
+    db_cache["detalles"][prod_id] = (row[0], precio_actual, bool(vendible))
+    return row[0], None
 
 def registrar_cambio_precio(conn, prod_id, catalogo_id, precio_ant, precio_nuevo):
-    conn.execute(text("""
-        INSERT INTO HISTORIAL_PRECIO_DULCERIA
-            (producto_id, catalogo_id, precio_anterior, precio_nuevo, registrado_en)
-        VALUES (:pid, :cat, :ant, :nuevo, NOW())
-    """), {
-        "pid":   prod_id,
-        "cat":   catalogo_id,
-        "ant":   precio_ant,
-        "nuevo": precio_nuevo,
-    })
+    """El trigger trg_registrar_historial_precio en DETALLE_CATALOGO ya guarda
+    automáticamente cada cambio en historial_producto al hacer UPDATE."""
+    return
 
-def marcar_no_disponibles(conn, catalogo_id, ids_activos):
-    """Marca como disponibilidad=FALSE los productos ya no en el menú del complejo."""
-    if not ids_activos:
+def limpiar_obsoletos_catalogo(conn, catalogo_id, ids_en_menu):
+    """
+    Retira de DETALLE_CATALOGO los productos que ya NO existen en el menú actual
+    del complejo (ej. IDs viejos reemplazados por Cinépolis como 14212 -> 29223).
+    NO toca PRODUCTO_DULCERIA para conservar integridad con ventas históricas.
+    Guarda de seguridad: exige al menos 10 productos en menú para evitar borrados
+    accidentales si la API falla parcialmente.
+    """
+    if not ids_en_menu or len(ids_en_menu) < 10:
         return 0
-    # Necesitamos los producto_id de los api_ids activos
+
     rows = conn.execute(text("""
         SELECT pd.producto_id
         FROM PRODUCTO_DULCERIA pd
         WHERE pd.api_id = ANY(:ids)
-    """), {"ids": ids_activos}).fetchall()
-    prod_ids_activos = [r[0] for r in rows]
+    """), {"ids": list(ids_en_menu)}).fetchall()
+    prod_ids_vigentes = [r[0] for r in rows]
 
-    if not prod_ids_activos:
+    if len(prod_ids_vigentes) < 10:
         return 0
 
     result = conn.execute(text("""
-        UPDATE DETALLE_CATALOGO
-        SET disponibilidad = FALSE
+        DELETE FROM DETALLE_CATALOGO
         WHERE catalogo_id = :cat
-          AND producto_id != ALL(:activos)
-          AND disponibilidad = TRUE
-    """), {"cat": catalogo_id, "activos": prod_ids_activos})
+          AND producto_id != ALL(:vigentes)
+    """), {"cat": catalogo_id, "vigentes": prod_ids_vigentes})
     return result.rowcount
 
 def upsert_modificador_regla(conn, prod_id, gru_titulo, mod_titulo, mod_tipo,
-                              min_sel, max_sel, grupo_orden, mod_orden):
-    """Retorna regla_id."""
+                              min_sel, max_sel, grupo_orden, mod_orden, db_cache):
+    """Retorna regla_id usando caché en memoria."""
     titulo_regla = mod_titulo or gru_titulo or "Selecciona"
+    grupo = gru_titulo or titulo_regla
     t_mod = tipo_mod(mod_tipo)
+    key = (prod_id, grupo, grupo_orden, titulo_regla, t_mod)
+
+    existente = db_cache["reglas"].get(key)
+    if existente:
+        rid, old_min, old_max = existente
+        if old_min != min_sel or old_max != max_sel:
+            conn.execute(text("""
+                UPDATE MODIFICADOR_REGLA
+                SET min_items = :min, max_items = :max
+                WHERE regla_id = :rid
+            """), {"min": min_sel, "max": max_sel, "rid": rid})
+            db_cache["reglas"][key] = (rid, min_sel, max_sel)
+        return rid
 
     row = conn.execute(text("""
         INSERT INTO MODIFICADOR_REGLA
@@ -346,72 +403,121 @@ def upsert_modificador_regla(conn, prod_id, gru_titulo, mod_titulo, mod_tipo,
             grupo_orden = EXCLUDED.grupo_orden
         RETURNING regla_id
     """), {
-        "pid":   prod_id,
-        "titulo": titulo_regla,
-        "tipo":  t_mod,
-        "min":   min_sel,
-        "max":   max_sel,
-        "grupo": gru_titulo or titulo_regla,
+        "pid":     prod_id,
+        "titulo":  titulo_regla,
+        "tipo":    t_mod,
+        "min":     min_sel,
+        "max":     max_sel,
+        "grupo":   grupo,
         "g_orden": grupo_orden,
     }).fetchone()
+    db_cache["reglas"][key] = (row[0], min_sel, max_sel)
     return row[0]
 
-def upsert_modificador_opcion(conn, regla_id, opt_id, nombre, precio_extra, imagen_url, es_default=False):
-    """Retorna opcion_id."""
+def upsert_modificador_opcion(conn, regla_id, opt_id, nombre, precio_extra, imagen_url, es_default, db_cache):
+    """
+    Retorna opcion_id usando caché en memoria.
+    NUNCA sobrescribe un nombre real existente con un placeholder 'Opción ...'.
+    """
+    opt_id = str(opt_id).strip()
+    es_placeholder = (not nombre) or nombre.startswith("Opción ")
+    key = (regla_id, opt_id)
+
+    existente = db_cache["opciones"].get(key)
+    if existente:
+        oid, nombre_actual, old_precio, old_img, old_def = existente
+        nuevo_nombre = nombre_actual if (es_placeholder and nombre_actual and not nombre_actual.startswith("Opción ")) else nombre
+        nueva_img = imagen_url or old_img
+        nuevo_precio = precio_extra if not es_placeholder else float(old_precio)
+        if (
+            nuevo_nombre != nombre_actual
+            or round(float(old_precio), 2) != round(float(nuevo_precio), 2)
+            or nueva_img != old_img
+            or bool(old_def) != bool(es_default)
+        ):
+            conn.execute(text("""
+                UPDATE MODIFICADOR_OPCION SET
+                    nombre_opcion    = :nombre,
+                    precio_adicional = :precio,
+                    imagen_url       = :img,
+                    es_default       = :es_default
+                WHERE opcion_id = :oid
+            """), {
+                "nombre": nuevo_nombre,
+                "precio": nuevo_precio,
+                "img":    nueva_img,
+                "es_default": es_default,
+                "oid":    oid,
+            })
+            db_cache["opciones"][key] = (oid, nuevo_nombre, float(nuevo_precio), nueva_img, bool(es_default))
+        return oid
+
     row = conn.execute(text("""
         INSERT INTO MODIFICADOR_OPCION
             (regla_id, api_id_opcion, nombre_opcion, precio_adicional, imagen_url, es_default)
         VALUES (:rid, :api_id, :nombre, :precio, :img, :es_default)
         ON CONFLICT (regla_id, api_id_opcion) DO UPDATE SET
-            nombre_opcion    = EXCLUDED.nombre_opcion,
+            nombre_opcion    = CASE
+                                 WHEN EXCLUDED.nombre_opcion LIKE :pref_opc
+                                  AND MODIFICADOR_OPCION.nombre_opcion NOT LIKE :pref_opc
+                                 THEN MODIFICADOR_OPCION.nombre_opcion
+                                 ELSE EXCLUDED.nombre_opcion
+                               END,
             precio_adicional = EXCLUDED.precio_adicional,
             imagen_url       = COALESCE(EXCLUDED.imagen_url, MODIFICADOR_OPCION.imagen_url),
             es_default       = EXCLUDED.es_default
         RETURNING opcion_id
     """), {
-        "rid":    regla_id,
-        "api_id": opt_id,
-        "nombre": nombre,
-        "precio": precio_extra,
-        "img":    imagen_url,
+        "rid":        regla_id,
+        "api_id":     opt_id,
+        "nombre":     nombre,
+        "precio":     precio_extra,
+        "img":        imagen_url,
         "es_default": es_default,
+        "pref_opc":   "Opción %",
     }).fetchone()
+    db_cache["opciones"][key] = (row[0], nombre, float(precio_extra), imagen_url, bool(es_default))
     return row[0]
 
-def upsert_disponibilidad_mod(conn, opcion_id, catalogo_id, activo, precio_extra):
-    """Upsert de disponibilidad del modificador por complejo."""
-    conn.execute(text("""
-        INSERT INTO DISPONIBILIDAD_MODIFICADOR
-            (opcion_id, catalogo_id, activo, precio_extra, actualizado_en)
-        VALUES (:oid, :cat, :activo, :precio, NOW())
-        ON CONFLICT (opcion_id, catalogo_id) DO UPDATE SET
-            activo         = EXCLUDED.activo,
-            precio_extra   = EXCLUDED.precio_extra,
-            actualizado_en = NOW()
-    """), {
+def upsert_disponibilidad_mod(conn, opcion_id, catalogo_id, activo, precio_extra, db_cache):
+    """Encola cambios de disponibilidad del modificador para escribirlos en 1 solo lote al final del complejo."""
+    existente = db_cache["disp_mods"].get(opcion_id)
+    if existente:
+        did, old_activo, old_precio = existente
+        if bool(old_activo) == bool(activo) and round(float(old_precio), 2) == round(float(precio_extra), 2):
+            return
+        db_cache["disp_mods"][opcion_id] = (did, bool(activo), float(precio_extra))
+    else:
+        db_cache["disp_mods"][opcion_id] = (0, bool(activo), float(precio_extra))
+
+    db_cache["disp_mods_pending"][opcion_id] = {
         "oid":    opcion_id,
         "cat":    catalogo_id,
-        "activo": activo,
-        "precio": precio_extra,
-    })
+        "activo": bool(activo),
+        "precio": float(precio_extra),
+    }
 
 # ─── PROCESAMIENTO DE MODIFICADORES ──────────────────────────────────────────
 
 def recolectar_ids_mods(productos_raw):
-    """Extrae todos los IDs de modificadores de la lista de productos."""
+    """Extrae todos los IDs de modificadores (limpios sin espacios) de la lista de productos."""
     ids = set()
     for prod in productos_raw:
         for setting in prod.get("settings") or []:
             for mod in setting.get("modifierList") or []:
                 for mid in mod.get("modifierProductList") or []:
-                    ids.add(str(mid))
+                    s = str(mid).strip()
+                    if s:
+                        ids.add(s)
         for ref in prod.get("references") or []:
             for mid in ref.get("modifierProductList") or []:
-                ids.add(str(mid))
+                s = str(mid).strip()
+                if s:
+                    ids.add(s)
     return list(ids)
 
 def procesar_modificadores_producto(conn, prod, prod_id, catalogo_id,
-                                    mods_resueltos, perso_list, api_id, slug, verbose=False):
+                                    mods_resueltos, cache_mods_global, db_cache, perso_list, api_id, slug, verbose=False):
     """
     Para un producto, crea/actualiza sus reglas y opciones de modificador,
     y registra la disponibilidad por complejo.
@@ -471,29 +577,34 @@ def procesar_modificadores_producto(conn, prod, prod_id, catalogo_id,
             regla_id = upsert_modificador_regla(
                 conn, prod_id,
                 gru_titulo, mod_titulo, mod_tipo,
-                min_sel, max_sel, gru_orden, mod_orden
+                min_sel, max_sel, gru_orden, mod_orden, db_cache
             )
             n_reglas += 1
 
+            defaults_clean = {str(d).strip() for d in (mod.get("defaults") or [])}
             for opt_id in mod.get("modifierProductList") or []:
-                opt_id = str(opt_id)
-                info   = mods_resueltos.get(opt_id, {})
-                nombre = info.get("nombre") or f"Opción {opt_id}"
+                opt_id = str(opt_id).strip()
+                if not opt_id:
+                    continue
+                en_este_cine = opt_id in mods_resueltos
+                info = mods_resueltos.get(opt_id) or cache_mods_global.get(opt_id) or {}
+                nombre = info.get("nombre") or info.get("ingrediente") or f"Opción {opt_id}"
                 precio_extra = info.get("precio_extra", 0.0)
                 
                 # Descontar el precio base del combo en caso de ser "size"
                 if prod.get("productStructure") in ("combo", "compound") and mod_tipo == "size" and prod_price > 0:
                     precio_extra = max(0.0, precio_extra - min_size_price)
 
-                activo = info.get("activo", True)
+                # Si este cine NO devolvió el modificador en BatchProducts, marcarlo inactivo en este cine
+                activo = bool(mods_resueltos[opt_id].get("activo", False)) if en_este_cine else False
                 imagen = info.get("img_icon") or info.get("img_normal")
-                es_default = opt_id in (mod.get("defaults") or [])
+                es_default = opt_id in defaults_clean
 
                 opcion_id = upsert_modificador_opcion(
-                    conn, regla_id, opt_id, nombre, precio_extra, imagen, es_default
+                    conn, regla_id, opt_id, nombre, precio_extra, imagen, es_default, db_cache
                 )
                 upsert_disponibilidad_mod(
-                    conn, opcion_id, catalogo_id, activo, precio_extra
+                    conn, opcion_id, catalogo_id, activo, precio_extra, db_cache
                 )
                 
                 # Para el CSV de respaldo
@@ -522,8 +633,9 @@ def procesar_modificadores_producto(conn, prod, prod_id, catalogo_id,
 
 # ─── MAIN ─────────────────────────────────────────────────────────────────────
 def extraer():
+    safe_host = DATABASE_URL.split("@")[-1] if "@" in DATABASE_URL else DATABASE_URL
     print("═" * 70)
-    print("  SOFÍA V11: Extracción Incremental — UPSERT directo a BD")
+    print(f"  SOFÍA V11: Extracción Incremental — UPSERT directo a BD ({safe_host})")
     print(f"  Iniciado: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print("═" * 70)
 
@@ -538,7 +650,11 @@ def extraer():
     }
 
     session    = cffi_requests.Session()
-    engine     = create_engine(DATABASE_URL)
+    engine     = create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True,
+        connect_args={"connect_timeout": 15}
+    )
 
     stats = {
         "complejos_ok": 0,
@@ -550,29 +666,84 @@ def extraer():
         "opciones_upsert": 0,
     }
 
-    # Cargar mapeo dinámico de complejos
+    # Cargar mapeo dinámico de complejos + caché en memoria completo (4 SELECTs rápidos)
+    db_cache = {
+        "categorias": {},
+        "productos": {},
+        "reglas": {},
+        "opciones": {},
+        "detalles": {},
+        "disp_mods": {},
+    }
     with engine.connect() as conn:
         rows = conn.execute(text("SELECT complejo_id, slug FROM COMPLEJO")).fetchall()
         mapa_complejos = {row.slug: row.complejo_id for row in rows}
+
+        for r in conn.execute(text("SELECT categoria_id, nombre_categoria FROM CATEGORIA_DULCERIA ORDER BY categoria_id")).fetchall():
+            db_cache["categorias"].setdefault(r[1].strip().lower(), r[0])
+
+        for r in conn.execute(text("SELECT producto_id, api_id, nombre_producto, estructura, descripcion, imagen_url, categoria_id FROM PRODUCTO_DULCERIA WHERE api_id IS NOT NULL")).fetchall():
+            db_cache["productos"][str(r[1]).strip()] = (r[0], r[2], r[3], r[4], r[5], r[6])
+
+        for r in conn.execute(text("SELECT regla_id, producto_id, grupo_titulo, grupo_orden, titulo_regla, tipo_modificador, min_items, max_items FROM MODIFICADOR_REGLA")).fetchall():
+            db_cache["reglas"][(r[1], r[2], r[3], r[4], r[5])] = (r[0], r[6], r[7])
+
+        for r in conn.execute(text("SELECT opcion_id, regla_id, api_id_opcion, nombre_opcion, precio_adicional, imagen_url, es_default FROM MODIFICADOR_OPCION")).fetchall():
+            db_cache["opciones"][(r[1], str(r[2]).strip())] = (r[0], r[3], float(r[4] or 0), r[5], bool(r[6]))
+
+        mods_bd = conn.execute(text("""
+            SELECT DISTINCT ON (TRIM(api_id_opcion))
+                TRIM(api_id_opcion) AS api_id, nombre_opcion, precio_adicional, imagen_url
+            FROM MODIFICADOR_OPCION
+            WHERE nombre_opcion IS NOT NULL
+              AND nombre_opcion NOT LIKE :pref_opc
+            ORDER BY TRIM(api_id_opcion), opcion_id DESC
+        """), {"pref_opc": "Opción %"}).fetchall()
+        cache_mods_global = {
+            r.api_id: {
+                "nombre": r.nombre_opcion,
+                "ingrediente": "",
+                "precio_extra": float(r.precio_adicional or 0),
+                "img_normal": r.imagen_url,
+                "img_icon": r.imagen_url,
+            }
+            for r in mods_bd
+        }
+    print(
+        f"  ✓ Caché BD cargado: {len(db_cache['categorias'])} cat · {len(db_cache['productos'])} prods · "
+        f"{len(db_cache['reglas'])} reglas · {len(db_cache['opciones'])} opciones · "
+        f"{len(cache_mods_global)} nombres reales."
+    )
+
+    filtro_slug = sys.argv[1].strip().lower() if len(sys.argv) > 1 else ""
+    cines_a_procesar = [
+        (cid, slug) for cid, slug in CINES_API
+        if (not filtro_slug or filtro_slug in slug.lower())
+    ]
+    if filtro_slug:
+        print(f"  ℹ Filtro aplicado: '{filtro_slug}' -> {len(cines_a_procesar)} complejo(s).")
 
     # Acumuladores CSV de respaldo
     csv_maestro = {}
     csv_precios = []
     csv_perso   = []
 
-    for idx, (cinema_id, slug) in enumerate(CINES_API, 1):
+    for idx, (cinema_id, slug) in enumerate(cines_a_procesar, 1):
         complejo_id = mapa_complejos.get(slug)
         if not complejo_id:
-            print(f"\n  [{idx:02d}/{len(CINES_API)}] ❌ Error: El complejo {slug} no existe en la base de datos local.")
+            print(f"\n  [{idx:02d}/{len(cines_a_procesar)}] ❌ Error: El complejo {slug} no existe en la base de datos local.")
             stats["complejos_fail"] += 1
             continue
 
-        print(f"\n  [{idx:02d}/{len(CINES_API)}] {slug}  (cinema_id={cinema_id} -> complejo_id={complejo_id})")
+        print(f"\n  [{idx:02d}/{len(cines_a_procesar)}] {slug}  (cinema_id={cinema_id} -> complejo_id={complejo_id})")
 
-        # ── Fase 1: IDs activos en el menú ────────────────────────────────────
+        # ── Fase 1: TODOS los IDs del menú (activos y agotados) ───────────────
         try:
-            ids_menu = extraer_ids_menu(session, headers, cinema_id)
-            print(f"    ✓ Fase 1: {len(ids_menu)} productos activos")
+            menu_estado = extraer_ids_menu(session, headers, cinema_id)
+            ids_menu = list(menu_estado.keys())
+            n_act = sum(1 for v in menu_estado.values() if v)
+            n_ago = len(ids_menu) - n_act
+            print(f"    ✓ Fase 1: {len(ids_menu)} productos en menú ({n_act} activos · {n_ago} agotados)")
         except Exception as e:
             print(f"    ❌ Fase 1 falló: {e} — saltando")
             stats["complejos_fail"] += 1
@@ -600,18 +771,25 @@ def extraer():
             try:
                 mods_raw = extraer_batch(session, headers, cinema_id, ids_mods)
                 for m in mods_raw:
+                    mid_clean = str(m.get("product") or "").strip()
+                    if not mid_clean:
+                        continue
                     web_m = ((m.get("resource") or {}).get("web") or {})
-                    mods_resueltos[str(m["product"])] = {
+                    mod_info = {
                         "nombre":       limpiar(m.get("productName")),
                         "ingrediente":  limpiar(m.get("ingredientName")),
                         "precio_extra": precio(m.get("price")),
                         "descuento":    precio(m.get("discount")),
                         "tipo":         limpiar(m.get("productType")),
                         "estructura":   limpiar(m.get("productStructure")),
-                        "activo":       m.get("active", True),
+                        "activo":       bool(m.get("active", True)),
                         "img_normal":   img(web_m.get("promotional") or web_m.get("normal") or web_m.get("wide")),
                         "img_icon":     img(web_m.get("icon")),
                     }
+                    mods_resueltos[mid_clean] = mod_info
+                    # Guardar en caché global si tiene nombre real
+                    if mod_info["nombre"] or mod_info["ingrediente"]:
+                        cache_mods_global[mid_clean] = mod_info
                 print(f"    ✓ Fase 3: {len(mods_resueltos)} modificadores resueltos")
             except Exception as e:
                 print(f"    ⚠ Fase 3 falló: {e} — modificadores sin resolver")
@@ -621,28 +799,47 @@ def extraer():
             # Asegurar que el catálogo del complejo existe
             catalogo_id = upsert_catalogo(conn, complejo_id, slug)
 
+            # Cargar en 2 SELECTs el estado actual de este catálogo para omitir writes sin cambios
+            db_cache["detalles"] = {
+                r[0]: (r[1], float(r[2]), bool(r[3]))
+                for r in conn.execute(text("""
+                    SELECT producto_id, detalle_id, precio_actual, disponibilidad
+                    FROM DETALLE_CATALOGO WHERE catalogo_id = :cat
+                """), {"cat": catalogo_id}).fetchall()
+            }
+            db_cache["disp_mods"] = {
+                r[0]: (r[1], bool(r[2]), float(r[3] or 0))
+                for r in conn.execute(text("""
+                    SELECT opcion_id, disp_id, activo, precio_extra
+                    FROM DISPONIBILIDAD_MODIFICADOR WHERE catalogo_id = :cat
+                """), {"cat": catalogo_id}).fetchall()
+            }
+            db_cache["disp_mods_pending"] = {}
+
             n_prods       = 0
             n_precios_ok  = 0
             n_reglas      = 0
             n_opciones    = 0
+            ids_procesados = []
 
             for prod in productos_raw:
-                api_id = str(prod.get("product", ""))
+                api_id = str(prod.get("product") or "").strip()
                 if not api_id:
                     continue
+                ids_procesados.append(api_id)
 
                 web = ((prod.get("resource") or {}).get("web") or {})
                 cat_nombre = (prod.get("category") or "Sin Categoría").strip() or "Sin Categoría"
 
                 # UPSERT categoría y producto
-                cat_id  = upsert_categoria(conn, cat_nombre)
-                prod_id = upsert_producto(conn, prod, cat_id)
+                cat_id  = upsert_categoria(conn, cat_nombre, db_cache)
+                prod_id = upsert_producto(conn, prod, cat_id, db_cache)
 
-                # UPSERT precio por complejo
+                # UPSERT precio y disponibilidad real (activo en menú Y vendible)
                 precio_actual = precio(prod.get("price"))
-                vendible      = bool(prod.get("sellable", False))
+                vendible      = bool(menu_estado.get(api_id, False)) and bool(prod.get("active", False)) and bool(prod.get("sellable", False))
                 det_id, precio_ant = upsert_detalle_catalogo(
-                    conn, prod_id, catalogo_id, precio_actual, vendible
+                    conn, prod_id, catalogo_id, precio_actual, vendible, db_cache
                 )
 
                 # Detectar cambio de precio
@@ -652,7 +849,7 @@ def extraer():
 
                 # Modificadores para este producto en este complejo
                 r, o = procesar_modificadores_producto(
-                    conn, prod, prod_id, catalogo_id, mods_resueltos, csv_perso, api_id, slug
+                    conn, prod, prod_id, catalogo_id, mods_resueltos, cache_mods_global, db_cache, csv_perso, api_id, slug
                 )
                 
                 # Llenar CSV Maestro
@@ -691,8 +888,20 @@ def extraer():
                 n_opciones += o
                 n_prods    += 1
 
-            # Marcar no disponibles los que ya no están en el menú
-            n_baja = marcar_no_disponibles(conn, catalogo_id, ids_menu)
+            # Aplicar en 1 solo lote los cambios de DISPONIBILIDAD_MODIFICADOR del complejo
+            if db_cache["disp_mods_pending"]:
+                conn.execute(text("""
+                    INSERT INTO DISPONIBILIDAD_MODIFICADOR
+                        (opcion_id, catalogo_id, activo, precio_extra, actualizado_en)
+                    VALUES (:oid, :cat, :activo, :precio, NOW())
+                    ON CONFLICT (opcion_id, catalogo_id) DO UPDATE SET
+                        activo         = EXCLUDED.activo,
+                        precio_extra   = EXCLUDED.precio_extra,
+                        actualizado_en = NOW()
+                """), list(db_cache["disp_mods_pending"].values()))
+
+            # Retirar de DETALLE_CATALOGO los productos obsoletos que ya no están en el menú del cine
+            n_baja = limpiar_obsoletos_catalogo(conn, catalogo_id, ids_procesados)
 
             conn.commit()
 

@@ -2,12 +2,19 @@
 Actualiza las peliculas en la base de datos PostgreSQL que actualmente no tienen poster_url o sinopsis,
 utilizando la API de TMDB y los datos del catalogo de Cinepolis.
 """
+import os
 import urllib.request
 import urllib.parse
 import json
 import time
 import sys
 from sqlalchemy import create_engine, text
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(os.path.dirname(__file__), "../.env"))
+except ImportError:
+    pass
 
 if sys.platform == "win32":
     try:
@@ -16,7 +23,7 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-DB_URL = "postgresql://postgres:1234@localhost:5432/secret_wars"
+DB_URL = os.getenv("DATABASE_URL", "postgresql://postgres:1234@localhost:5432/secret_wars")
 TMDB_KEY = "097fd457526d3f04a7ee9a8cc001bf60"
 
 def consultar_tmdb(titulo):

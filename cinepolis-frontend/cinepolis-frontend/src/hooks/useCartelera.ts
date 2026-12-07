@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { getCartelera, getFechasCartelera } from "../api/endpoints";
+import { getCartelera, getFechasCartelera, getProximosEstrenos } from "../api/endpoints";
 
 export function useCartelera(complejoSlug: string, fecha: string) {
   return useQuery({
@@ -15,6 +15,14 @@ export function useFechasCartelera(complejoSlug: string) {
     queryKey: ["fechas", complejoSlug],
     queryFn: () => getFechasCartelera(complejoSlug),
     enabled: Boolean(complejoSlug),
+    staleTime: 60_000,
+  });
+}
+
+export function useProximosEstrenos() {
+  return useQuery({
+    queryKey: ["proximos-estrenos"],
+    queryFn: getProximosEstrenos,
     staleTime: 60_000,
   });
 }

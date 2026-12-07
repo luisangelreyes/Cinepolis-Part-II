@@ -20,7 +20,7 @@ export function ExpiredPage() {
       
       <button
         onClick={() => navigate("/", { replace: true })}
-        className="bg-[#3e7af0] hover:bg-[#3263c9] text-white font-bold py-4 px-12 rounded-xl transition-colors text-lg shadow-lg shadow-blue-500/30 font-body"
+        className="bg-[#142B74] hover:bg-[#1d3c9c] text-white font-semibold py-4 px-12 rounded-[5px] transition-colors text-base shadow-md font-body cursor-pointer"
       >
         Ir al Inicio
       </button>

@@ -11,6 +11,8 @@ class AgregarAsientoRequest(BaseModel):
     asiento_id: int
     tipo_boleto_id: int          
     precio_unitario: float
+    cargo_extra: Optional[float] = None
+    concepto_extra: Optional[str] = None
 
 class ItemPersonalizacion(BaseModel):
     opcion_id: int

@@ -32,23 +32,23 @@ function ProductoCard({ producto, cantidadEnCarrito, onAgregar, onQuitar, isLoad
           <div className="w-full h-full flex items-center justify-center text-cine-slate text-xs">Sin imagen</div>
         )}
         {producto.personalizacion.length > 0 && (
-          <span className="absolute top-2 left-2 bg-cine-gold text-cine-bg text-[9px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-wider">
+          <span className="absolute top-2 left-2 bg-[#142B74] text-white text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
             Personalizable
           </span>
         )}
       </div>
-      <div className="p-3 flex flex-col flex-1">
-        <h3 className="font-bold text-cine-cream text-sm leading-tight mb-1 line-clamp-2">{producto.nombre}</h3>
-        <p className="text-cine-slate text-[10px] mb-3 line-clamp-2 flex-1 leading-relaxed">{producto.descripcion}</p>
+      <div className="p-3.5 flex flex-col flex-1 bg-white">
+        <h3 className="font-semibold text-[#111827] text-sm leading-tight mb-1 line-clamp-2">{producto.nombre}</h3>
+        <p className="text-[#6B7280] text-xs mb-3 line-clamp-2 flex-1 leading-relaxed">{producto.descripcion}</p>
 
-        <div className="flex items-center justify-between mt-auto pt-2 border-t border-cine-line/50">
-          <span className="font-mono text-base text-cine-gold font-bold">${producto.precio.toFixed(2)}</span>
+        <div className="flex items-center justify-between mt-auto pt-2.5 border-t border-[#E5E7EB]">
+          <span className="font-mono text-base text-[#111827] font-bold">${producto.precio.toFixed(2)}</span>
 
           {cantidadEnCarrito === 0 ? (
             <button
               onClick={onAgregar}
               disabled={isLoading}
-              className="bg-cine-gold text-cine-bg hover:bg-[#e5b33e] disabled:opacity-50 transition-colors px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider"
+              className="bg-[#142B74] text-white hover:bg-[#1d3c9c] disabled:opacity-50 transition-colors px-3 py-1.5 rounded-[4px] text-xs font-semibold uppercase tracking-wider cursor-pointer"
             >
               + Agregar
             </button>
@@ -57,15 +57,15 @@ function ProductoCard({ producto, cantidadEnCarrito, onAgregar, onQuitar, isLoad
               <button
                 onClick={onQuitar}
                 disabled={isLoading}
-                className="w-6 h-6 rounded-full border border-cine-line text-cine-cream hover:border-cine-crimson hover:text-cine-crimson transition-colors text-sm font-bold flex items-center justify-center"
+                className="w-7 h-7 rounded-[4px] border border-[#E5E7EB] text-[#111827] hover:border-[#142B74] transition-colors text-sm font-bold flex items-center justify-center cursor-pointer"
               >
                 −
               </button>
-              <span className="font-mono text-cine-cream font-bold text-sm w-4 text-center">{cantidadEnCarrito}</span>
+              <span className="font-mono text-[#111827] font-bold text-sm w-5 text-center">{cantidadEnCarrito}</span>
               <button
                 onClick={onAgregar}
                 disabled={isLoading}
-                className="w-6 h-6 rounded-full bg-cine-gold text-cine-bg hover:bg-cine-gold/80 transition-colors text-sm font-bold flex items-center justify-center"
+                className="w-7 h-7 rounded-[4px] bg-[#142B74] text-white hover:bg-[#1d3c9c] transition-colors text-sm font-bold flex items-center justify-center cursor-pointer"
               >
                 +
               </button>
@@ -208,7 +208,7 @@ export function DulceriaPage() {
           <h1 className="font-display text-4xl tracking-wide leading-none mb-6">Dulcería</h1>
 
           {/* Category Tabs */}
-          <div className="sticky top-0 z-10 bg-cine-bg/95 backdrop-blur-sm border-b border-cine-line pb-3 mb-8 pt-2">
+          <div className="sticky top-[68px] z-10 bg-white/95 backdrop-blur-sm border-b border-[#E5E7EB] pb-3 mb-8 pt-2">
             <div className="flex overflow-x-auto gap-2 hide-scrollbar">
               {categorias.map(cat => (
                 <button

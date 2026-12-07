@@ -1,3 +1,4 @@
+import os
 import urllib.request
 import urllib.parse
 import json
@@ -5,7 +6,13 @@ import time
 import re
 from sqlalchemy import create_engine, text
 
-DB_URL = "postgresql://postgres:1234@localhost:5432/secret_wars"
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(os.path.dirname(__file__), "../.env"))
+except ImportError:
+    pass
+
+DB_URL = os.getenv("DATABASE_URL", "postgresql://postgres:1234@localhost:5432/secret_wars")
 TMDB_KEY = "097fd457526d3f04a7ee9a8cc001bf60"
 
 def consultar_tmdb(titulo):

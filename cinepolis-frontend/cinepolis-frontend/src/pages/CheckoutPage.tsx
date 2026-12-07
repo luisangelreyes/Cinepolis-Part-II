@@ -240,9 +240,9 @@ export function CheckoutPage() {
       <aside className="lg:sticky lg:top-8 h-fit">
         <div className="bg-cine-bg-raised border border-cine-line rounded-xl overflow-hidden shadow-2xl">
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 bg-[#0a182b] border-b border-cine-line">
-            <span className="text-sm font-bold text-white tracking-wide">Tu pedido</span>
-            <span className="font-display text-lg text-white">${totalPagado.toFixed(2)}</span>
+          <div className="flex items-center justify-between px-4 py-3.5 bg-[#142B74] border-b border-[#E5E7EB]">
+            <span className="text-sm font-bold text-white uppercase tracking-wide">Tu pedido</span>
+            <span className="font-display text-xl font-extrabold text-white">${totalPagado.toFixed(2)}</span>
           </div>
 
           {/* Movie info */}
@@ -316,6 +316,14 @@ export function CheckoutPage() {
                         </p>
                         <span className="text-cine-gold font-mono text-xs">${(Number(b.precio_unitario) * b.cantidad).toFixed(2)}</span>
                       </div>
+                      {Number(b.cargo_extra || 0) > 0 && (
+                        <div className="flex justify-between items-end mt-1 ml-6">
+                          <p className="text-[10px] text-cine-slate">
+                            + {b.concepto_extra || "Renta Lentes 3D"}
+                          </p>
+                          <span className="text-cine-slate font-mono text-[11px]">${(Number(b.cargo_extra) * b.cantidad).toFixed(2)}</span>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -401,9 +409,9 @@ export function CheckoutPage() {
           <button
             onClick={() => mutPagar.mutate()}
             disabled={!isFormValid || mutPagar.isPending}
-            className="w-full bg-[#e31837] hover:bg-[#c41530] disabled:opacity-40 disabled:cursor-not-allowed transition-colors rounded-xl py-4 font-body font-bold tracking-wide text-white text-sm shadow-md"
+            className="w-full bg-[#142B74] hover:bg-[#1d3c9c] disabled:opacity-40 disabled:cursor-not-allowed transition-colors rounded-[5px] py-4 font-body font-semibold tracking-wide text-white text-sm shadow-sm cursor-pointer"
           >
-            {mutPagar.isPending ? "Procesando..." : `Pagar $${totalPagado.toFixed(2)}`}
+            {mutPagar.isPending ? "Procesando..." : `Confirmar y pagar $${totalPagado.toFixed(2)}`}
           </button>
           <p className="text-center text-[10px] text-cine-slate mt-2 uppercase tracking-widest">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 inline-block mr-1 -mt-0.5" viewBox="0 0 20 20" fill="currentColor">

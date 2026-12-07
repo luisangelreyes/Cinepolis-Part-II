@@ -56,6 +56,8 @@ export interface TarifaBoleto {
   tipo_boleto_id: number;
   tipo_boleto: string;
   precio: number;
+  cargo_extra?: number;
+  concepto_extra?: string | null;
   cargo_servicio: number;
   total_online: number;
   area_code: string;
@@ -77,6 +79,8 @@ export interface DetalleCarritoItem {
   tipo_item: "boleto" | "producto";
   cantidad: number;
   precio_unitario: number;
+  cargo_extra?: number;
+  concepto_extra?: string | null;
   asiento_id: number | null;
   producto_id: number | null;
   tipo_boleto_id: number | null;
@@ -88,6 +92,7 @@ export interface CarritoResponse {
   fecha_expiracion: string;
   items: DetalleCarritoItem[];
   subtotal: number;
+  cargo_extra_total?: number;
 }
 
 export interface PeliculaDetalle {
@@ -153,4 +158,24 @@ export interface AgregarProductoPayload {
   cantidad: number;
   precio_unitario: number;
   personalizaciones: { opcion_id: number; porcentaje?: number; cantidad: number }[];
+}
+
+export interface PeliculaFuturaAPI {
+  pelicula_id: number;
+  titulo: string;
+  clasificacion: string;
+  duracion_min: number;
+  poster_url: string | null;
+  trailer_url: string | null;
+  genero: string;
+  fecha_estreno: string;
+  fecha_label: string;
+  badge: string;
+  total_funciones: number;
+  total_complejos: number;
+}
+
+export interface ProximosEstrenosResponse {
+  preventas: PeliculaFuturaAPI[];
+  proximos_estrenos: PeliculaFuturaAPI[];
 }

@@ -15,12 +15,24 @@ Mecanismos de Defensa:
 =============================================================================
 """
 
+import os
 import time
 import random
 import sys
 from datetime import datetime, timedelta
 import json
 import traceback
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(os.path.dirname(__file__), "../.env"))
+except ImportError:
+    pass
+
+DEFAULT_DB_URL = os.getenv(
+    "DATABASE_URL",
+    "postgresql://postgres:1234@localhost:5432/secret_wars"
+)
 
 try:
     from playwright.sync_api import sync_playwright
@@ -1099,14 +1111,21 @@ AND NOT EXISTS (
                 writer.writerows(self.funciones)
             print(f"  [CSV] {ruta_funciones} guardado exitosamente.")
 
-    def aplicar_bd(self, db_url="postgresql://postgres:1234@localhost:5432/secret_wars"):
-        """Inyecta directamente peliculas y funciones a la base de datos PostgreSQL de forma transaccional."""
+    def aplicar_bd(self, db_url=None):
+        """Inyecta directamente peliculas y funciones a la base de datos PostgreSQL (local o servidor remoto) de forma transaccional."""
+        target_url = db_url or DEFAULT_DB_URL
+        # Ocultar contraseña en los logs de consola
+        safe_host = target_url.split("@")[-1] if "@" in target_url else target_url
         print(f"\n[{ts()}] ══════════════════════════════════════════════════")
-        print(f"[{ts()}] INYECCION DIRECTA A POSTGRESQL")
+        print(f"[{ts()}] INYECCION DIRECTA A POSTGRESQL -> {safe_host}")
         print(f"[{ts()}] ══════════════════════════════════════════════════")
         try:
             from sqlalchemy import create_engine, text
-            engine = create_engine(db_url)
+            engine = create_engine(
+                target_url,
+                pool_pre_ping=True,
+                connect_args={"connect_timeout": 15}
+            )
             with engine.begin() as conn:
                 # 0. Preparacion
                 conn.execute(text("ALTER TABLE PELICULA DROP CONSTRAINT IF EXISTS pelicula_vista_id_key;"))
@@ -1114,7 +1133,7 @@ AND NOT EXISTS (
                 conn.execute(text("ALTER TABLE FUNCION DROP CONSTRAINT IF EXISTS uq_funcion_logica;"))
                 conn.execute(text("ALTER TABLE FUNCION ADD CONSTRAINT uq_funcion_logica UNIQUE (sala_id, fecha_funcion, hora_inicio);"))
 
-                # 1. Upsert Peliculas
+                # 1. Upsert Peliculas (en lote para minimizar latencia con servidor remoto)
                 query_peli = text("""
                     INSERT INTO PELICULA (vista_id, titulo, slug, clasificacion, genero, duracion_min, sinopsis, categoria, poster_url, banner_url, trailer_url)
                     VALUES (:vista_id, :titulo, :slug, :clasificacion, :genero, :duracion_min, :sinopsis, :categoria, :poster_url, :banner_url, :trailer_url)
@@ -1133,7 +1152,7 @@ AND NOT EXISTS (
                         trailer_url = COALESCE(EXCLUDED.trailer_url, PELICULA.trailer_url);
                 """)
 
-                pelis_ok = 0
+                pelis_batch = []
                 for mid, p in self.peliculas_cache.items():
                     vista_id = p.get("vista_id") or mid
                     cl = p.get("clasificacion", "A")
@@ -1143,7 +1162,7 @@ AND NOT EXISTS (
                     dur = int(''.join(filter(str.isdigit, dur_str)) or "120")
                     sinopsis_val = " ".join(str(p.get("sinopsis", "") or "Sin sinopsis disponible").split())
 
-                    conn.execute(query_peli, {
+                    pelis_batch.append({
                         "vista_id": str(vista_id),
                         "titulo": str(p.get("nombre", "")),
                         "slug": str(mid),
@@ -1156,12 +1175,17 @@ AND NOT EXISTS (
                         "banner_url": p.get("banner_url"),
                         "trailer_url": p.get("trailer_url")
                     })
-                    pelis_ok += 1
 
-                print(f"  [{ts()}] [BD] {pelis_ok} peliculas sincronizadas en PostgreSQL.")
+                if pelis_batch:
+                    conn.execute(query_peli, pelis_batch)
 
-                # 2. Salas y formatos
+                print(f"  [{ts()}] [BD] {len(pelis_batch)} peliculas sincronizadas en PostgreSQL.")
+
+                # 2. Salas y formatos (en lote)
                 salas_vistas = set()
+                salas_batch = []
+                formatos_vistas = set()
+                formatos_batch = []
                 infra_map = {
                     "Tradicional": "Tradicional", "VIP": "VIP", "Macro XE": "MACRO XE",
                     "XE": "MACRO XE", "IMAX": "IMAX", "4DX": "4DX", "Junior": "Junior",
@@ -1172,35 +1196,56 @@ AND NOT EXISTS (
                     if clave not in salas_vistas:
                         salas_vistas.add(clave)
                         tipo_s = infra_map.get(f.get("experiencia"), "Tradicional")
-                        conn.execute(text("""
-                            INSERT INTO SALA (numero_sala, nombre_sala, capacidad_asientos, tipo_sala, complejo_id)
-                            SELECT :num, :nom, 100, :tipo, c.complejo_id
-                            FROM COMPLEJO c WHERE c.slug = :slug
-                            ON CONFLICT (complejo_id, numero_sala) DO NOTHING;
-                        """), {"num": int(f["numero_sala"]), "nom": f"Sala {f['numero_sala']}", "tipo": tipo_s, "slug": f["complejo_slug"]})
+                        salas_batch.append({
+                            "num": int(f["numero_sala"]),
+                            "nom": f"Sala {f['numero_sala']}",
+                            "tipo": tipo_s,
+                            "slug": f["complejo_slug"]
+                        })
 
                     fmt = f.get("formato", "2D")
                     if fmt not in ['2D', '3D', 'IMAX 3D']:
                         fmt = '2D'
+                    clave_fmt = (f["complejo_slug"], int(f["numero_sala"]), fmt)
+                    if clave_fmt not in formatos_vistas:
+                        formatos_vistas.add(clave_fmt)
+                        formatos_batch.append({
+                            "slug": f["complejo_slug"],
+                            "num": int(f["numero_sala"]),
+                            "fmt": fmt
+                        })
+
+                if salas_batch:
+                    conn.execute(text("""
+                        INSERT INTO SALA (numero_sala, nombre_sala, capacidad_asientos, tipo_sala, complejo_id)
+                        SELECT :num, :nom, 100, :tipo, c.complejo_id
+                        FROM COMPLEJO c WHERE c.slug = :slug
+                        ON CONFLICT (complejo_id, numero_sala) DO NOTHING;
+                    """), salas_batch)
+
+                if formatos_batch:
                     conn.execute(text("""
                         INSERT INTO SALA_FORMATO_SALA (sala_id, formato_id)
                         SELECT s.sala_id, fs.formato_id FROM SALA s JOIN COMPLEJO c ON s.complejo_id = c.complejo_id
                         CROSS JOIN FORMATO_SALA fs WHERE c.slug = :slug AND s.numero_sala = :num AND fs.nombre_formato = :fmt
                         ON CONFLICT DO NOTHING;
-                    """), {"slug": f["complejo_slug"], "num": int(f["numero_sala"]), "fmt": fmt})
+                    """), formatos_batch)
 
-                # 3. Temp table & Funciones
-                conn.execute(text("CREATE TEMP TABLE tmp_funciones_activas (complejo_slug VARCHAR, numero_sala INT, fecha DATE, hora_inicio TIME);"))
+                # 3. Temp table staging & Funciones (1 solo INSERT masivo desde tabla temporal para velocidad instantanea en servidor remoto)
+                conn.execute(text("""
+                    CREATE TEMP TABLE tmp_funciones_activas (
+                        complejo_slug VARCHAR,
+                        numero_sala INT,
+                        fecha DATE,
+                        hora_inicio TIME,
+                        hora_termino TIME,
+                        idioma VARCHAR,
+                        formato VARCHAR,
+                        movie_id VARCHAR
+                    );
+                """))
 
-                query_func = text("""
-                    INSERT INTO FUNCION (fecha_funcion, hora_inicio, hora_termino, idioma, es_preventa, formato_id, sala_id, pelicula_id, activa)
-                    SELECT :fecha, :hora_ini, :hora_fin, :idioma, FALSE, fs.formato_id, s.sala_id, p.pelicula_id, TRUE
-                    FROM COMPLEJO c JOIN SALA s ON s.complejo_id = c.complejo_id CROSS JOIN FORMATO_SALA fs CROSS JOIN PELICULA p
-                    WHERE c.slug = :slug AND s.numero_sala = :num AND fs.nombre_formato = :fmt AND p.slug = :mid
-                    ON CONFLICT (sala_id, fecha_funcion, hora_inicio) DO UPDATE SET activa = TRUE, formato_id = EXCLUDED.formato_id, pelicula_id = EXCLUDED.pelicula_id;
-                """)
-
-                funcs_ok = 0
+                staging_batch = []
                 for f in self.funciones:
                     try:
                         dt_obj = datetime.fromisoformat(f["datetime"])
@@ -1224,30 +1269,59 @@ AND NOT EXISTS (
                     if fmt not in ['2D', '3D', 'IMAX 3D']:
                         fmt = '2D'
 
-                    conn.execute(text("INSERT INTO tmp_funciones_activas VALUES (:slug, :num, :fecha, :hora);"),
-                                 {"slug": f["complejo_slug"], "num": int(f["numero_sala"]), "fecha": fecha, "hora": hora_ini})
-
-                    conn.execute(query_func, {
-                        "fecha": fecha, "hora_ini": hora_ini, "hora_fin": hora_fin,
-                        "idioma": idioma_val, "slug": f["complejo_slug"], "num": int(f["numero_sala"]),
-                        "fmt": fmt, "mid": f["movie_id"]
+                    staging_batch.append({
+                        "slug": f["complejo_slug"],
+                        "num": int(f["numero_sala"]),
+                        "fecha": fecha,
+                        "hora_ini": hora_ini,
+                        "hora_fin": hora_fin,
+                        "idioma": idioma_val,
+                        "fmt": fmt,
+                        "mid": f["movie_id"]
                     })
-                    funcs_ok += 1
 
-                print(f"  [{ts()}] [BD] {funcs_ok} funciones sincronizadas en PostgreSQL.")
+                if staging_batch:
+                    conn.execute(
+                        text("INSERT INTO tmp_funciones_activas (complejo_slug, numero_sala, fecha, hora_inicio, hora_termino, idioma, formato, movie_id) VALUES (:slug, :num, :fecha, :hora_ini, :hora_fin, :idioma, :fmt, :mid);"),
+                        staging_batch
+                    )
+                    conn.execute(text("""
+                        INSERT INTO FUNCION (fecha_funcion, hora_inicio, hora_termino, idioma, es_preventa, formato_id, sala_id, pelicula_id, activa)
+                        SELECT DISTINCT ON (s.sala_id, t.fecha, t.hora_inicio)
+                            t.fecha, t.hora_inicio, t.hora_termino, t.idioma, FALSE, fs.formato_id, s.sala_id, p.pelicula_id, TRUE
+                        FROM tmp_funciones_activas t
+                        JOIN COMPLEJO c ON c.slug = t.complejo_slug
+                        JOIN SALA s ON s.complejo_id = c.complejo_id AND s.numero_sala = t.numero_sala
+                        JOIN FORMATO_SALA fs ON fs.nombre_formato = t.formato
+                        JOIN PELICULA p ON p.slug = t.movie_id
+                        ORDER BY s.sala_id, t.fecha, t.hora_inicio
+                        ON CONFLICT (sala_id, fecha_funcion, hora_inicio)
+                        DO UPDATE SET activa = TRUE, formato_id = EXCLUDED.formato_id, pelicula_id = EXCLUDED.pelicula_id;
+                    """))
 
-                # 4. Soft-delete seguro
+                print(f"  [{ts()}] [BD] {len(staging_batch)} funciones sincronizadas en PostgreSQL.")
+
+# 4. Soft-delete seguro
                 if len(self.funciones) >= 500:
                     conn.execute(text("""
                         UPDATE FUNCION f
                         SET activa = FALSE
-                        WHERE fecha_funcion >= CURRENT_DATE
-                        AND NOT EXISTS (
-                            SELECT 1 FROM tmp_funciones_activas t
-                            JOIN COMPLEJO c ON c.slug = t.complejo_slug
-                            JOIN SALA s ON s.complejo_id = c.complejo_id AND s.numero_sala = t.numero_sala
-                            WHERE f.sala_id = s.sala_id AND f.fecha_funcion = t.fecha AND f.hora_inicio = t.hora_inicio
-                        );
+                        WHERE f.fecha_funcion >= CURRENT_DATE
+                          AND f.activa = TRUE
+                          AND f.sala_id NOT IN (
+                              SELECT s2.sala_id
+                              FROM SALA s2
+                              JOIN COMPLEJO c2 ON c2.complejo_id = s2.complejo_id
+                              WHERE c2.slug = 'cinepolis-vice-city'
+                          )
+                          AND NOT EXISTS (
+                              SELECT 1 FROM tmp_funciones_activas t
+                              JOIN COMPLEJO c ON c.slug = t.complejo_slug
+                              JOIN SALA s ON s.complejo_id = c.complejo_id AND s.numero_sala = t.numero_sala
+                              WHERE f.sala_id = s.sala_id
+                                AND f.fecha_funcion = t.fecha
+                                AND f.hora_inicio = t.hora_inicio
+                          );
                     """))
                     print(f"  [{ts()}] [BD] Soft-delete ejecutado con exito.")
                 else:

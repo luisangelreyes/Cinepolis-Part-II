@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { AsientoAPI, EstadoAsiento } from "../types/api";
+import type { AsientoAPI } from "../types/api";
 
 interface Props {
   mapa: Record<string, AsientoAPI[]>;
@@ -14,23 +14,15 @@ interface AsientoPosicionado extends AsientoAPI {
   numeroLogico: number;
 }
 
-const COLOR_POR_ESTADO: Record<EstadoAsiento, string> = {
-  disponible: "var(--color-cine-cream-dim)",
-  reservado: "var(--color-cine-slate)",
-  vendido: "var(--color-cine-crimson-dim)",
-  bloqueado: "#3a3f52",
-};
-
-// Margen horizontal fijo a cada lado del grid de asientos
 const SIDE_PADDING = 80;
 
 function construirLayout(mapa: Record<string, AsientoAPI[]>) {
   const filas = Object.keys(mapa).sort();
   const posiciones: AsientoPosicionado[] = [];
 
-  const ASIENTO_SIZE = 26;
-  const GAP_X = 10;
-  const GAP_Y = 12;
+  const ASIENTO_SIZE = 27;
+  const GAP_X = 9;
+  const GAP_Y = 11;
 
   let minCol = Infinity;
   let maxCol = -Infinity;
@@ -44,72 +36,66 @@ function construirLayout(mapa: Record<string, AsientoAPI[]>) {
 
   const numCols = maxCol - minCol + 1;
   const gridWidth = numCols * ASIENTO_SIZE + (numCols - 1) * GAP_X;
-
-  // El ancho del viewBox se adapta al grid real, nunca recortará asientos
   const VIEW_W = gridWidth + SIDE_PADDING * 2;
-
   const startX = SIDE_PADDING;
-  const startY = 80;
+  const startY = 82;
 
   filas.forEach((fila, i) => {
     const asientos = mapa[fila];
     const y = startY + i * (ASIENTO_SIZE + GAP_Y);
 
-    // Calcular X para cada asiento
     const asientosConX = asientos.map((asiento) => {
-      // Cinépolis numera de derecha a izquierda, por lo que invertimos la columna física
       const x = startX + (maxCol - asiento.columna) * (ASIENTO_SIZE + GAP_X);
       return { ...asiento, x, y, fila };
     });
 
-    // Ordenar de mayor X a menor X (de derecha a izquierda visualmente)
     asientosConX.sort((a, b) => b.x - a.x);
 
-    // Asignar número lógico 1, 2, 3... a cada asiento visible
     asientosConX.forEach((asiento, index) => {
       posiciones.push({ ...asiento, numeroLogico: index + 1 });
     });
   });
 
-  const alturaTotal = startY + filas.length * (ASIENTO_SIZE + GAP_Y) + 60;
+  const alturaTotal = startY + filas.length * (ASIENTO_SIZE + GAP_Y) + 56;
   return { posiciones, filas, alturaTotal, startX, startY, ASIENTO_SIZE, GAP_Y, VIEW_W };
 }
 
 export function SeatMap({ mapa, seleccionados, onToggle }: Props) {
-  const { posiciones, filas, alturaTotal, startX, startY, ASIENTO_SIZE, GAP_Y, VIEW_W } = useMemo(() => construirLayout(mapa), [mapa]);
+  const { posiciones, filas, alturaTotal, startX, startY, ASIENTO_SIZE, GAP_Y, VIEW_W } = useMemo(
+    () => construirLayout(mapa),
+    [mapa]
+  );
 
   return (
     <div className="w-full overflow-x-auto">
       <svg
         viewBox={`0 0 ${VIEW_W} ${alturaTotal}`}
-        className="w-full h-auto select-none min-w-[320px]"
+        className="w-full h-auto select-none min-w-[340px]"
         role="img"
         aria-label="Mapa de la sala"
       >
-
-        {/* Pantalla recta */}
+        {/* Barra de pantalla en azul acento #879FF1 del Brand Book */}
         <path
-          d={`M ${startX - 40} 30 L ${VIEW_W - startX + 40} 30`}
+          d={`M ${startX - 36} 34 L ${VIEW_W - startX + 36} 34`}
           fill="none"
-          stroke="var(--color-cine-gold)"
-          strokeWidth={4}
+          stroke="#879FF1"
+          strokeWidth={5}
           strokeLinecap="round"
-          opacity={0.9}
         />
         <text
           x={VIEW_W / 2}
-          y={20}
+          y={21}
           textAnchor="middle"
-          fill="var(--color-cine-gold)"
-          fontSize={14}
-          letterSpacing={6}
+          fill="#6B7280"
+          fontSize={12}
+          letterSpacing={5}
           fontFamily="var(--font-body)"
-          opacity={0.85}
+          fontWeight={600}
         >
           PANTALLA
         </text>
 
-        {/* Etiquetas de fila a la izquierda */}
+        {/* Etiquetas de fila */}
         {filas.map((fila, i) => {
           const y = startY + i * (ASIENTO_SIZE + GAP_Y) + ASIENTO_SIZE / 2 + 5;
           return (
@@ -117,10 +103,10 @@ export function SeatMap({ mapa, seleccionados, onToggle }: Props) {
               key={`label-${fila}`}
               x={startX - 30}
               y={y}
-              fontFamily="var(--font-mono)"
-              fontSize={14}
+              fontFamily="var(--font-body)"
+              fontSize={13}
               fontWeight={600}
-              fill="var(--color-cine-slate)"
+              fill="#6B7280"
               textAnchor="middle"
             >
               {fila}
@@ -132,7 +118,21 @@ export function SeatMap({ mapa, seleccionados, onToggle }: Props) {
         {posiciones.map((a) => {
           const estaSeleccionado = seleccionados.has(a.asiento_id);
           const clickeable = a.estado === "disponible" || estaSeleccionado;
-          const color = estaSeleccionado ? "var(--color-cine-gold)" : COLOR_POR_ESTADO[a.estado];
+          const esAccesible = (a.tipo || "").toLowerCase().includes("silla") || (a.tipo || "").toLowerCase().includes("discap");
+
+          let rectFill = "#FFFFFF";
+          let rectStroke = esAccesible ? "#879FF1" : "#D1D5DB";
+          let textFill = "#111827";
+
+          if (estaSeleccionado) {
+            rectFill = "#142B74";
+            rectStroke = "#142B74";
+            textFill = "#FFFFFF";
+          } else if (a.estado !== "disponible") {
+            rectFill = "#E5E7EB";
+            rectStroke = "#E5E7EB";
+            textFill = "#9CA3AF";
+          }
 
           return (
             <g
@@ -152,21 +152,20 @@ export function SeatMap({ mapa, seleccionados, onToggle }: Props) {
                 y={0}
                 width={ASIENTO_SIZE}
                 height={ASIENTO_SIZE}
-                rx={6}
-                fill={estaSeleccionado ? color : "transparent"}
-                stroke={color}
-                strokeWidth={2}
-                opacity={a.estado === "disponible" || estaSeleccionado ? 1 : 0.4}
+                rx={4}
+                fill={rectFill}
+                stroke={rectStroke}
+                strokeWidth={1.6}
+                strokeDasharray={esAccesible && !estaSeleccionado ? "3 2" : undefined}
               />
               <text
                 x={ASIENTO_SIZE / 2}
                 y={ASIENTO_SIZE / 2 + 4}
                 textAnchor="middle"
                 fontSize={11}
-                fontFamily="var(--font-mono)"
-                fontWeight="500"
-                fill={estaSeleccionado ? "#111" : color}
-                opacity={a.estado === "disponible" || estaSeleccionado ? 1 : 0.4}
+                fontFamily="var(--font-body)"
+                fontWeight="600"
+                fill={textFill}
                 pointerEvents="none"
               >
                 {a.numeroLogico}
@@ -176,27 +175,24 @@ export function SeatMap({ mapa, seleccionados, onToggle }: Props) {
         })}
       </svg>
 
-      <div className="flex flex-wrap gap-4 justify-center mt-4 text-sm text-cine-cream-dim">
-        <Leyenda color="var(--color-cine-cream-dim)" etiqueta="Disponible" outline />
-        <Leyenda color="var(--color-cine-gold)" etiqueta="Seleccionado" />
-        <Leyenda color="var(--color-cine-slate)" etiqueta="Reservado" outline />
-        <Leyenda color="var(--color-cine-crimson-dim)" etiqueta="Vendido" outline />
+      <div className="flex flex-wrap gap-5 justify-center mt-5 text-xs text-[#6B7280]">
+        <div className="flex items-center gap-1.5">
+          <span className="inline-block w-3.5 h-3.5 rounded-[3px] bg-white border-[1.5px] border-[#D1D5DB]" />
+          <span>Disponible</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="inline-block w-3.5 h-3.5 rounded-[3px] bg-[#142B74] border-[1.5px] border-[#142B74]" />
+          <span>Seleccionado</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="inline-block w-3.5 h-3.5 rounded-[3px] bg-[#E5E7EB] border-[1.5px] border-[#E5E7EB]" />
+          <span>Ocupado</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="inline-block w-3.5 h-3.5 rounded-[3px] bg-white border-[1.5px] border-dashed border-[#879FF1]" />
+          <span>Silla de ruedas</span>
+        </div>
       </div>
-    </div>
-  );
-}
-
-function Leyenda({ color, etiqueta, outline }: { color: string; etiqueta: string; outline?: boolean }) {
-  return (
-    <div className="flex items-center gap-1.5">
-      <span
-        className="inline-block w-3.5 h-3.5 rounded-[3px]"
-        style={{
-          backgroundColor: outline ? "transparent" : color,
-          border: `1.6px solid ${color}`,
-        }}
-      />
-      {etiqueta}
     </div>
   );
 }
